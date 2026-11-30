@@ -3,7 +3,9 @@ import type { GameView, HistoryRow, Stats } from '../../../engine/src/types.ts';
 import { getBudget, refreshServer, useData } from '../api.ts';
 import { int, localDay, longDay, num, plural, time } from '../format.ts';
 import { GameCard } from '../components/GameCard.tsx';
-import { Empty, LevelTable, levelRows, Loading, RecordStrip, Segmented } from '../components/ui.tsx';
+import { Empty, Loading, RecordStrip, Segmented } from '../components/ui.tsx';
+import { LevelTable, useLevelPick } from '../components/LevelTable.tsx';
+import { levelRows, statsRows } from '../levels.ts';
 
 type Scope = 'live' | 'season' | 'all';
 
@@ -28,10 +30,11 @@ export function Games() {
     setTimeout(() => { reload(); setBusy(false); }, 20_000);
   };
   const levels = useMemo(() => {
-    if (scope === 'all') return stats ? levelRows(stats.buckets.map((b) => ({ c: Number.parseInt(b.label) / 100, hit: false, n: b.n, hits: b.hit }))) : null;
+    if (scope === 'all') return stats ? statsRows(stats) : null;
     if (!hist) return null;
-    return levelRows(hist.rows.filter((r) => scope === 'season' || r.src === 'live').map((r) => ({ c: Math.max(r.p, 1 - r.p), hit: r.hit })));
+    return levelRows(hist.rows.filter((r) => scope === 'season' || r.src === 'live').map((r) => ({ c: Math.max(r.p, 1 - r.p), hit: r.hit, odds: r.odds })));
   }, [scope, stats, hist]);
+  const { pick, toggle, setAll } = useLevelPick();
   const rec = stats && (scope === 'live' ? stats.live : scope === 'season' ? stats.season : stats.overall);
   return (
     <>
@@ -43,7 +46,7 @@ export function Games() {
           <Segmented label="Period" value={scope} onChange={setScope} options={[['live', 'Uživo'], ['season', 'Ova sezona'], ['all', 'Od 2018/19']]} />
           <div className="record-row">
             <div><RecordStrip r={rec} /></div>
-            {levels && <LevelTable rows={levels} />}
+            {levels && <LevelTable rows={levels} pick={pick} onToggle={toggle} onPreset={setAll} />}
           </div>
           <p className="hint">{scope === 'live'
             ? 'Samo predikcije zaključane pre početka meča, od puštanja aplikacije.'

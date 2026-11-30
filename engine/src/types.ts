@@ -47,6 +47,13 @@ export interface GameView {
 export interface HistoryRow {
   id: number; date: string; home: string; away: string; p: number; pick: 'home' | 'away'; hs: number; as: number; hit: boolean; src: 'live' | 'test'; odds: number | null;
 }
+/** Zbirni brojevi jednog nivoa sigurnosti; svi se mogu sabirati kad se nivoi kombinuju. */
+export interface LevelStat {
+  /** Mečevi i pogoci, sa kvotom ili bez nje. */
+  n: number; hit: number;
+  /** Samo mečevi sa kvotom: broj, pogoci, zbir kvota i zbir kvota pogođenih (isti ulog na svaki). */
+  bets: number; betHit: number; oddsSum: number; wonOdds: number;
+}
 /** Isti ulog na svaki izbor za koji postoji kvota. */
 export interface Flat { n: number; hit: number; odds: number; roi: number }
 export interface RecordRow { flat?: Flat; label: string; total: number; hit: number; miss: number; pct: number; market: number | null; logLoss: number; brier: number }
@@ -69,6 +76,8 @@ export interface Stats {
   /** Naši izbori po visini kvote. */
   byOdds: (Flat & { label: string })[];
   byConfidence: { min: number; n: number; hit: number; pct: number; odds: number; roi: number }[];
+  /** Nivoi sigurnosti 50–60, 60–70, 70–80 i 80%+, od 2018/19. */
+  levels?: LevelStat[];
   how: { games: number; groups: { group: string; share: number }[]; params: ParamInfo[]; weights: { name: string; weight: number }[] };
   /** Opklade se preporučuju tek kad papirni zapis dokaže plus. */
   betProven: boolean;

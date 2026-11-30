@@ -239,6 +239,22 @@ function report(how: Stats['how'], bt: BtRow[], odds: Map<number, any>, names: M
     }
     return { min, n, hit, pct: n ? hit / n : 0, odds: n ? sum / n : 0, roi: n ? gain / n : 0 };
   });
+  // Nivoi sigurnosti kao na karticama, sa sabirljivim brojevima da se na sajtu mogu kombinovati.
+  const levelEdges = [0.5, 0.6, 0.7, 0.8, 1.0001];
+  const levels = levelEdges.slice(0, -1).map((lo, i) => {
+    const s = { n: 0, hit: 0, bets: 0, betHit: 0, oddsSum: 0, wonOdds: 0 };
+    for (const b of bt) {
+      const c = Math.max(b.final, 1 - b.final);
+      if (c < lo || c >= levelEdges[i + 1]) continue;
+      const r = bet(b);
+      s.n++;
+      if (r.hit) s.hit++;
+      if (!r.odds) continue;
+      s.bets++; s.oddsSum += r.odds;
+      if (r.hit) { s.betHit++; s.wonOdds += r.odds; }
+    }
+    return s;
+  });
   const tot = bt.filter((b) => Number.isFinite(odds.get(b.row.g.id)?.total_close));
   const mae = (f: (b: BtRow) => number) => (tot.length ? tot.reduce((s, b) => s + Math.abs(f(b) - b.row.total), 0) / tot.length : 0);
 
@@ -256,7 +272,7 @@ function report(how: Stats['how'], bt: BtRow[], odds: Map<number, any>, names: M
       buckets, calibration, months: [...monthMap].map(([month, m]) => ({ month, ...m, pct: m.hit / m.total })), lessons: lessons.list(),
       lessonGate: segGate.view(), teamGate: teamGate.view(),
       missCategories: [...cats].map(([category, c]) => ({ category, n: c.n, share: c.n / missTotal, variance: c.variance / c.n })).sort((a, b) => b.n - a.n),
-      missTotal, varianceShare: missTotal ? variance / missTotal : 0, value: { n: vn, won: vw, roi: vn ? profit / vn : 0 }, byOdds, byConfidence, highlight, staking, how, importance: importance(base),
+      missTotal, varianceShare: missTotal ? variance / missTotal : 0, value: { n: vn, won: vw, roi: vn ? profit / vn : 0 }, byOdds, byConfidence, levels, highlight, staking, how, importance: importance(base),
       totals: { mae: mae((b) => b.pred.total), marketMae: tot.length ? mae((b) => odds.get(b.row.g.id).total_close) : null, n: tot.length },
     },
     history: thisSeason.map((b) => {
