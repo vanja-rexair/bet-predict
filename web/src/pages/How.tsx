@@ -57,7 +57,7 @@ export function How() {
           <li><strong>Izračuna se {params.length} parametara.</strong> Većina poredi domaćina i gosta.</li>
           <li><strong>Pet modela daje svoju šansu.</strong> Učili su na {int(s.trainedOn)} mečeva, a noviji vrede više.</li>
           <li><strong>Šanse se spoje</strong> u jednu, sa težinama naučenim na ranijim mečevima.</li>
-          <li><strong>Bira se tim sa više od 50%.</strong> Prva prognoza se pamti, a na početku meča se sve zaključava.</li>
+          <li><strong>Bira se tim sa više od 50%.</strong> Ako preporučimo opkladu na drugu stranu, ona je konačna odluka. Na početku meča se odluka zaključava i po njoj se računa pogodak ili promašaj.</li>
         </ol>
       </Q>
       <Q q="Šta najviše utiče na izbor?">
@@ -94,13 +94,13 @@ export function How() {
         <p>Posle svakog meča menjaju se rejtinzi timova i igrača, a model se redovno ponovo trenira. Svaki promašaj dobija analizu na strani Greške. Dodatne korekcije po situacijama su trenutno {s.lessonGate.active ? 'uključene' : 'isključene'}, a po timovima {s.teamGate.active ? 'uključene' : 'isključene'}: rade samo dok dokazano smanjuju grešku.</p>
       </Q>
       <Q q="Kako se računa predlog uloga?">
-        <p>Četvrtinom Kelly formule: što je kvota bolja u odnosu na našu šansu, ulog je veći, najviše 3% budžeta. Ako je kvota manja od poštene, predlog je 0 din. U simulaciji su ovi ulozi {s.staking.roi < 0 ? 'izgubili' : 'doneli'} {num(Math.abs(s.staking.roi) * 100)} din na svakih 100, pa ih prati na papiru.</p>
+        <p>Četvrtinom Kelly formule: što je kvota bolja u odnosu na našu šansu, ulog je veći, najviše 3% budžeta. Kad meč ne preporučujemo, ulog se ne predlaže. U simulaciji su ovi ulozi {s.staking.roi < 0 ? 'izgubili' : 'doneli'} {num(Math.abs(s.staking.roi) * 100)} din na svakih 100, pa ih prati na papiru.</p>
       </Q>
       <Q q="Koliko često model pogađa?">
         <p>Od 2018/19 pogodio je {pct(s.overall.pct, 1)} od {int(s.overall.total)} mečeva u simulaciji. Svi brojevi su na strani Učinak.</p>
       </Q>
       <Q q="Šta se ne koristi?"><p>Podaci sa kamera o kretanju igrača i odnos uplata na kladionicama, jer za njih nema besplatnog izvora.</p></Q>
-      <Q q="Kada piše „Preporučujem da igraš”?">
+      <Q q="Kada piše „Igraj”?">
         <p>Kad naša šansa za tim iznosi bar 40% i bar 5% je bolja od onoga što kvota traži (kvota 2,00 traži 50%). Može biti i autsajder, ako analiza vidi više nego kladionica. Preporuka se zaključava na početku meča i meri se na strani Učinak. Isto pravilo je u simulaciji bilo u minusu, pa se preporuke za sada prate papirno.</p>
       </Q>
 

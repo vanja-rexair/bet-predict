@@ -60,6 +60,20 @@ export function advise(pHome: number, o: { home: number; away: number } | null):
     : `Prednost od ${pc(e)} je premala; treba bar ${pc(GOOD_EV)} (kvota ${od2(od)}).` };
 }
 
+/** Konačna odluka za meč: jedina strana po kojoj se meč računa kao pogođen ili promašen. */
+export interface Decision { side: 'home' | 'away'; p: number; odds: number | null; play: boolean }
+
+/**
+ * Ako je preporučeno igranje, odluka je preporučena strana (i kad je autsajder);
+ * inače je to poslednji izbor pre početka meča. Prva prognoza se ne ocenjuje.
+ */
+export function decide(s: { pick: 'home' | 'away'; pHome: number; closeOddsPick?: number | null; advice?: Advice | null }): Decision {
+  const a = s.advice;
+  if (a?.play) return { side: a.side, p: a.p, odds: a.odds, play: true };
+  return { side: s.pick, p: s.pick === 'home' ? s.pHome : 1 - s.pHome, odds: s.closeOddsPick ?? null, play: false };
+}
+export const decisionHit = (d: Decision, hs: number, as: number): boolean => (d.side === 'home') === (hs > as);
+
 /** Deo budžeta za ulog: četvrtina Kelly formule, najviše 3%. Nula kad je kvota manja od poštene. */
 export function kelly(p: number, odds: number): number {
   return Math.max(0, Math.min(0.03, (ev(p, odds) / (odds - 1)) * 0.25));

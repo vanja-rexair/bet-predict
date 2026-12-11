@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { DB } from '../db.ts';
 import { getMeta, setMeta, tx } from '../db.ts';
 import { MODEL_VERSION, STATE_DIR, addDays, etDate } from '../config.ts';
-import { advise, isHighlight, kelly, noVig } from '../market.ts';
+import { advise, decide, decisionHit, isHighlight, kelly, noVig } from '../market.ts';
 import { ingestSummary, injuries, roster, scoreboard, type BoardGame, type Injury } from '../sources/espn.ts';
 import { officialReport, mergeOfficial, type OfficialReport } from '../sources/nbainjury.ts';
 import { TEAMS, team } from '../teams.ts';
@@ -299,10 +299,11 @@ function lock(s: Stored): void {
 
 function follow(db: DB, s: Stored, g: BoardGame, nm: (pid: number) => string): void {
   const title = `${s.away.abbr} @ ${s.home.abbr}`;
-  const pickName = s.pick === 'home' ? s.home.name : s.away.name;
+  const d = decide(s);
+  const pickName = d.side === 'home' ? s.home.name : s.away.name;
   if (!s.locked) {
     lock(s);
-    event(db, s.id, 'lock', 1, title, `Predikcija zaključana: ${pickName} ${pct(s.confidence)}.`);
+    event(db, s.id, 'lock', 1, title, `Odluka zaključana: ${pickName} ${pct(d.p)}.`);
   }
   const before: LiveState = s.live;
   if (g.state === 'pre') return;
@@ -314,7 +315,7 @@ function follow(db: DB, s: Stored, g: BoardGame, nm: (pid: number) => string): v
   if (g.state === 'in' && before.state === 'in') {
     if (before.period <= 2 && g.period >= 3) event(db, s.id, 'half', 1, title, `Poluvreme je iza nas: ${score}.`);
     if (before.period <= 4 && g.period > 4) event(db, s.id, 'ot', 2, title, `Produžetak: ${score}.`);
-    const b = before.winProb, side = (p: number) => (s.pick === 'home' ? p : 1 - p);
+    const b = before.winProb, side = (p: number) => (d.side === 'home' ? p : 1 - p);
     if (b !== null && wp !== null && side(b) >= 0.4 && side(wp) < 0.25) event(db, s.id, 'danger', 2, title, `Naš izbor (${pickName}) je u problemu: ${score}, šansa ${pct(side(wp))}.`);
     if (b !== null && wp !== null && side(b) <= 0.6 && side(wp) > 0.8) event(db, s.id, 'good', 1, title, `Naš izbor (${pickName}) preuzima meč: ${score}, šansa ${pct(side(wp))}.`);
   }
@@ -326,16 +327,17 @@ function settle(db: DB, s: Stored, hs: number, as: number, nm: (pid: number) => 
   const tb = db.prepare('SELECT * FROM team_box WHERE game_id=?').all(s.id) as unknown as TeamBox[];
   const hb = tb.find((t) => t.team_id === s.home.id), ab = tb.find((t) => t.team_id === s.away.id);
   if (!hb || !ab || hs === as) return;
-  const hit = (hs > as) === (s.pick === 'home');
+  const d = decide(s);
+  const hit = decisionHit(d, hs, as);
   s.live = { ...s.live, state: 'post', hs, as, winProb: null };
   s.result = { hs, as, hit };
   const title = `${s.away.abbr} @ ${s.home.abbr}`;
-  const pickName = s.pick === 'home' ? s.home.name : s.away.name;
+  const pickName = d.side === 'home' ? s.home.name : s.away.name;
   if (!hit) {
     const ps = db.prepare('SELECT * FROM player_box WHERE game_id=?').all(s.id) as unknown as PlayerBox[];
-    s.postmortem = postmortem({ pickHome: s.pick === 'home', hs, as, pre: s.pre, hb, ab, ps, homeId: s.home.id, awayId: s.away.id, pickName, name: nm });
+    s.postmortem = postmortem({ pickHome: d.side === 'home', hs, as, pre: s.pre, hb, ab, ps, homeId: s.home.id, awayId: s.away.id, pickName, name: nm });
   }
   event(db, s.id, hit ? 'hit' : 'miss', 2, title,
-    `${hit ? 'Pogodak' : 'Promašaj'}: ${s.home.abbr} ${hs} : ${as} ${s.away.abbr} (izbor ${pickName}, ${pct(s.confidence)}).${s.postmortem ? ` Razlog: ${s.postmortem.category.toLowerCase()}.` : ''}`);
+    `${hit ? 'Pogodak' : 'Promašaj'}: ${s.home.abbr} ${hs} : ${as} ${s.away.abbr} (izbor ${pickName}, ${pct(d.p)}).${s.postmortem ? ` Razlog: ${s.postmortem.category.toLowerCase()}.` : ''}`);
 }
 

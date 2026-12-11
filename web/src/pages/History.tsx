@@ -42,7 +42,7 @@ export function History() {
               {rows.slice(0, limit).map((r) => (
                 <tr key={r.id}>
                   <td>{shortDate(r.date)}</td><td>{r.away} @ {r.home}</td><td className="r">{r.as} : {r.hs}</td><td>{r.pick === 'home' ? r.home : r.away}</td>
-                  <td className="r">{pct(Math.max(r.p, 1 - r.p))}</td><td className="r">{odds(r.odds)}</td><td><Verdict hit={r.hit} /></td><td className="muted">{r.src === 'live' ? 'Uživo' : 'Simulacija'}</td>
+                  <td className="r">{pct(r.pick === 'home' ? r.p : 1 - r.p)}</td><td className="r">{odds(r.odds)}</td><td><Verdict hit={r.hit} /></td><td className="muted">{r.src === 'live' ? 'Uživo' : 'Simulacija'}</td>
                 </tr>
               ))}
             </tbody>

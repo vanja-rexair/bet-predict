@@ -26,7 +26,7 @@ export function Week() {
     <>
       <div className="record-wrap">
         <RecordStrip r={{ flat: flat(rows), label: '', total: rows.length, hit, miss: rows.length - hit, pct: rows.length ? hit / rows.length : 0, market: null, logLoss: 0, brier: 0 }} />
-        <p className="hint">Boja se određuje prema prvoj prognozi, koja se posle ne menja.{sim && ' Kartice sa oznakom Simulacija su mečevi pre puštanja aplikacije: model ih je predvideo naknadno, samo iz ranijih podataka.'}</p>
+        <p className="hint">Računa se konačna odluka pre početka meča: preporučena strana, a bez preporuke poslednji izbor.{sim && ' Kartice sa oznakom Simulacija su mečevi pre puštanja aplikacije: model ih je predvideo naknadno, samo iz ranijih podataka.'}</p>
         <Segmented label="Ishod" value={res} onChange={setRes} options={[['all', 'Svi'], ['hit', 'Pogođeni'], ['miss', 'Promašeni']]} />
       </div>
       {!days.length ? <Empty>Nema završenih mečeva u poslednjih 7 dana.</Empty> : days.map((list) => (

@@ -1,13 +1,16 @@
 import type { RecentGame } from '../../../engine/src/types.ts';
-import { dayTime, odds, pct, time } from '../format.ts';
-import { Chip, Verdict } from './ui.tsx';
+import { decide } from '../../../engine/src/market.ts';
+import { dayTime, pct, time } from '../format.ts';
+import { Decision } from './Decision.tsx';
+import { Verdict } from './ui.tsx';
 
-/** Završen meč: zeleno ako je prva prognoza bila tačna, crveno ako nije. */
+/** Završen meč: zeleno ako je konačna odluka bila tačna, crveno ako nije. */
 export function PastCard({ g }: { g: RecentGame }) {
   const side = (p: 'home' | 'away') => (p === 'home' ? g.home : g.away);
   const conf = (p: number) => Math.max(p, 1 - p);
-  const pick = side(g.initial.pick);
-  const changed = g.final && g.final.pick !== g.initial.pick ? g.final : null;
+  const last = g.final ?? g.initial;
+  const d = decide({ pick: last.pick, pHome: last.p, closeOddsPick: g.odds, advice: g.advice });
+  const changed = g.initial.pick !== d.side;
   const homeWon = g.hs > g.as;
   return (
     <article className={`card ${g.hit ? 'is-hit' : 'is-miss'}`}>
@@ -25,19 +28,9 @@ export function PastCard({ g }: { g: RecentGame }) {
           </div>
         );
       })}
-      <dl className="said">
-        <div><dt>Prva prognoza</dt><dd>{pick.name} {pct(conf(g.initial.p))} <Chip c={conf(g.initial.p)} /></dd></div>
-        {changed && <div><dt>Pred meč promenjeno</dt><dd>{side(changed.pick).name} {pct(conf(changed.p))}</dd></div>}
-        {!changed && g.final && Math.abs(conf(g.final.p) - conf(g.initial.p)) >= 0.02 && <div><dt>Pred meč</dt><dd>{pct(conf(g.final.p))}</dd></div>}
-        {g.advice && (
-          <div><dt>Preporuka</dt><dd>{g.advice.play
-            ? <>Igraj {side(g.advice.side).abbr} na {odds(g.advice.odds)}, <span className={`verdict ${(g.advice.side === 'home') === homeWon ? 'hit' : 'miss'}`}>{(g.advice.side === 'home') === homeWon ? 'prošla' : 'pala'}</span></>
-            : 'Ne igraj'}</dd></div>
-        )}
-        <div><dt>Ishod</dt><dd>{(homeWon ? g.home : g.away).name} za {Math.abs(g.hs - g.as)}</dd></div>
-      </dl>
-      {!g.hit && g.postmortem && <p className="pm-short"><strong>{g.postmortem.category}.</strong> {g.postmortem.summary}</p>}
-      {g.initial.ts && <p className="muted small">Prognozirano {dayTime(g.initial.ts)}</p>}
+      <Decision d={d} team={side(d.side)} tag={g.advice ? (d.play ? 'Preporučeno' : 'Bez uloga') : undefined} />
+      {changed && <p className="muted small">Prva prognoza: {side(g.initial.pick).name} {pct(conf(g.initial.p))}{g.initial.ts && `, ${dayTime(g.initial.ts)}`}</p>}
+      {!g.hit && g.postmortem && <details className="why"><summary>Razlog: {g.postmortem.category.toLowerCase()}</summary><p>{g.postmortem.summary}</p></details>}
     </article>
   );
 }

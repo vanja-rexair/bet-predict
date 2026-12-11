@@ -20,7 +20,7 @@ export interface Postmortem {
 export interface ParamInfo { key: string; label: string; desc: string; group: string; share: number }
 export interface BetStat { n: number; hit: number; pct: number; odds: number; roi: number }
 export interface Initial { p: number; pick: 'home' | 'away'; ts: string }
-/** Završen meč iz poslednjih 7 dana: šta je prvo rečeno i kako se završilo. */
+/** Završen meč iz poslednjih 7 dana: šta je odlučeno i kako se završilo. `hit` ide po konačnoj odluci. */
 export interface RecentGame {
   id: number; date: string; start: string; home: TeamRef; away: TeamRef; hs: number; as: number; src: 'live' | 'test';
   initial: { p: number; pick: 'home' | 'away'; ts: string | null }; final: { p: number; pick: 'home' | 'away' } | null;

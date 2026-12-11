@@ -29,7 +29,7 @@ Mečeve prati **servis**, ne ekran aplikacije. Dok servis radi, zapis se vodi sa
 Koristite samo jedan od ova dva načina kao glavni, jer svaki vodi svoj zapis uspešnosti.
 
 Servis proverava na 2 minuta dok se igra, na 4 minuta u poslednja 2 sata pre meča, inače na 10 do 20 minuta.
-Prva prognoza se pamti zauvek i po njoj se boji kartica u Istoriji (zeleno pogodak, crveno promašaj).
+Pogodak (zeleno) ili promašaj (crveno) računa se po konačnoj odluci pre početka meča: preporučena strana, a bez preporuke poslednji izbor. Prva prognoza se pamti samo kao podatak.
 Predikcija se **zaključava na početku meča** i više se ne menja. Ako je računar ugašen pre početka, važi poslednja upisana prognoza; meč bez prognoze ne ulazi u zapis uživo.
 
 ## Android

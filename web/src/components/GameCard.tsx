@@ -1,18 +1,19 @@
 import { useId, useState } from 'react';
 import type { BetStat, GameView, OutPlayer, TeamRef } from '../../../engine/src/types.ts';
-import { dayTime, int, num, odds, pct, pickTeam, quarter, shortDate, signed, time } from '../format.ts';
+import { dayTime, int, num, odds, pct, quarter, shortDate, signed, time } from '../format.ts';
 import { getBudget } from '../api.ts';
-import { stakeRsd } from '../../../engine/src/market.ts';
-import { Chip, Verdict } from './ui.tsx';
+import { decide, decisionHit, stakeRsd, type Decision as Choice } from '../../../engine/src/market.ts';
+import { Decision } from './Decision.tsx';
+import { Verdict } from './ui.tsx';
 import { Diverging } from './charts.tsx';
 
-function TeamLine({ t, p, picked, score, won, odd }: { t: TeamRef; p: number; picked: boolean; score: number | null; won: boolean; odd: number | null }) {
+function TeamLine({ t, p, strong, score, won, odd }: { t: TeamRef; /** Šansa i kvota se posle meča ne prikazuju. */ p: number | null; strong: boolean; score: number | null; won: boolean; odd: number | null }) {
   return (
-    <div className={`team${picked ? ' picked' : ''}`}>
-      <span className="team-name">{t.name}</span>
+    <div className={`team${strong ? ' picked' : ''}`}>
+      <span className="team-name">{t.name}{won && <span className="sr-only"> (pobednik)</span>}</span>
+      {p !== null && <span className="odd"><span className="odd-label">kvota</span> {odds(odd)}</span>}
+      {p !== null && <span className="prob">{pct(p)}</span>}
       {score !== null && <span className={`score${won ? ' won' : ''}`}>{score}</span>}
-      <span className="odd"><span className="odd-label">kvota</span> {odds(odd)}</span>
-      <span className="prob">{pct(p)}</span>
     </div>
   );
 }
@@ -55,33 +56,11 @@ function Outs({ t, list }: { t: TeamRef; list: OutPlayer[] }) {
   );
 }
 
-/** Predlog uloga na naš izbor: zavisi od šanse, kvote i budžeta. */
-function Stake({ g, proven }: { g: GameView; proven: boolean }) {
-  const odd = g.closeOddsPick;
-  if (!odd) return null;
-  const s = stakeRsd(g.confidence, odd, getBudget());
-  if (!s) return <p className="stake"><span>Predlog uloga: <strong>0 din</strong></span><span className="muted small">isplativo tek od kvote {num(1 / g.confidence + 0.005, 2)}</span></p>;
-  return <p className="stake"><span>Predlog uloga: <strong>{int(s)} din</strong></span><span className="muted small">dobitak +{int(Math.round(s * (odd - 1)))} din{proven ? '' : ', papirno'}</span></p>;
-}
-
-/** Preporuka da li igrati meč, vidljiva pre, tokom i posle meča. */
-function AdviceLine({ g, proven }: { g: GameView; proven: boolean }) {
-  const a = g.advice;
-  if (!a) return null;
-  const t = a.side === 'home' ? g.home : g.away;
-  const won = g.result ? (a.side === 'home') === (g.result.hs > g.result.as) : null;
-  return (
-    <div className={`advice ${a.play ? 'yes' : 'no'}`}>
-      <p>
-        <strong>{a.play ? `Preporučujem da igraš: ${t.name}` : 'Ne preporučujem da igraš'}</strong>
-        {a.play && a.odds ? <> na kvotu {odds(a.odds)}</> : null}
-        {a.play && !proven && <span className="muted small"> (papirno)</span>}
-        {won !== null && a.play && <span className={`verdict ${won ? 'hit' : 'miss'}`}> {won ? 'Preporuka prošla' : 'Preporuka pala'}</span>}
-        {won !== null && !a.play && <span className="muted small"> {won ? '(izbor je ipak pobedio)' : '(izbor je izgubio)'}</span>}
-      </p>
-      <p className="muted small">{a.reason}</p>
-    </div>
-  );
+/** Predlog uloga na preporučenu stranu: zavisi od šanse, kvote i budžeta. */
+function Stake({ d, proven }: { d: Choice; proven: boolean }) {
+  const s = d.play && d.odds ? stakeRsd(d.p, d.odds, getBudget()) : 0;
+  if (!s) return null;
+  return <p className="stake"><span>Predlog uloga: <strong>{int(s)} din</strong></span><span className="muted small">dobitak +{int(Math.round(s * (d.odds! - 1)))} din{proven ? '' : ', papirno'}</span></p>;
 }
 
 /** Objašnjenje zvezdice; otvara se prelaskom miša, fokusom ili dodirom. */
@@ -112,48 +91,51 @@ function StarTip({ g }: { g: GameView }) {
 export function GameCard({ g, past, proven }: { g: GameView; past: BetStat | null; proven: boolean }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const pick = pickTeam(g);
+  const d = decide(g);
+  const side = (s: 'home' | 'away') => (s === 'home' ? g.home : g.away);
   const live = g.live.state === 'in';
   const started = g.live.state !== 'pre';
   const wp = g.live.winProb;
   // Tokom meča prikazuje se šansa uživo, a predikcija pre meča ostaje zapisana ispod.
   const shown = live && wp !== null ? wp : g.pHome;
-  // Boja završenog meča ide prema prvoj prognozi.
-  const firstHit = g.result ? (g.result.hs > g.result.as) === (g.initial.pick === 'home') : null;
+  // Boja i ishod idu po konačnoj odluci, ne po prvoj prognozi.
+  const hit = g.result ? decisionHit(d, g.result.hs, g.result.as) : null;
+  const homeWon = g.result ? g.result.hs > g.result.as : null;
   const hs = g.result?.hs ?? g.live.hs, as = g.result?.as ?? g.live.as;
   const projH = (g.total + g.margin) / 2, projA = (g.total - g.margin) / 2;
   return (
-    <article className={`card${firstHit === null ? (g.highlight ? ' is-top' : '') : firstHit ? ' is-hit' : ' is-miss'}`}>
+    <article className={`card${hit === null ? (g.highlight ? ' is-top' : '') : hit ? ' is-hit' : ' is-miss'}`}>
       <header className="card-head">
         {live ? <span className="live"><i aria-hidden="true" />Uživo, {quarter(g.live.period, g.live.clock)}</span>
-          : g.result ? <Verdict hit={firstHit!} /> : started ? <span className="muted">Čeka se zvaničan rezultat</span> : <time dateTime={g.start}>{time(g.start)}</time>}
+          : g.result ? <Verdict hit={hit!} /> : started ? <span className="muted">Čeka se zvaničan rezultat</span> : <time dateTime={g.start}>{time(g.start)}</time>}
         {g.playoff && <span className="muted">Plej-of</span>}
         {g.highlight && <StarTip g={g} />}
       </header>
-      <TeamLine t={g.away} p={1 - shown} picked={g.pick === 'away'} score={started ? as : null} won={!!g.result && as > hs} odd={g.odds?.away ?? null} />
-      <TeamLine t={g.home} p={shown} picked={g.pick === 'home'} score={started ? hs : null} won={!!g.result && hs > as} odd={g.odds?.home ?? null} />
-      <div className="split" role="img" aria-label={`${g.away.name} ${pct(1 - shown)}, ${g.home.name} ${pct(shown)}`}>
-        <span className={g.pick === 'away' ? 'on' : ''} style={{ flexGrow: 1 - shown }} /><span className={g.pick === 'home' ? 'on' : ''} style={{ flexGrow: shown }} />
-      </div>
-      <p className="pick">
-        <span>{started ? 'Izbor pre meča' : 'Izbor'}: <strong>{pick.name}</strong>, {pct(g.confidence)}{g.initial.pick !== g.pick ? ` (prvo: ${(g.initial.pick === 'home' ? g.home : g.away).abbr})` : ''}</span>
-        <span className="pick-end">{started && <span className="muted">zaključano</span>}<Chip c={g.confidence} /></span>
-      </p>
-      <AdviceLine g={g} proven={proven} />
+      <TeamLine t={g.away} p={hit === null ? 1 - shown : null} strong={homeWon === null ? d.side === 'away' : !homeWon} score={started ? as : null} won={homeWon === false} odd={g.odds?.away ?? null} />
+      <TeamLine t={g.home} p={hit === null ? shown : null} strong={homeWon === null ? d.side === 'home' : homeWon} score={started ? hs : null} won={homeWon === true} odd={g.odds?.home ?? null} />
+      {hit === null && (
+        <div className="split" role="img" aria-label={`${g.away.name} ${pct(1 - shown)}, ${g.home.name} ${pct(shown)}`}>
+          <span className={d.side === 'away' ? 'on' : ''} style={{ flexGrow: 1 - shown }} /><span className={d.side === 'home' ? 'on' : ''} style={{ flexGrow: shown }} />
+        </div>
+      )}
+      <Decision d={d} team={side(d.side)} tag={g.advice && (d.play ? (proven ? 'Igraj' : 'Igraj, papirno') : 'Bez uloga')} note={started ? undefined : g.advice?.reason} />
       {g.highlight && !started && past && past.n > 0 && (
         <p className="small muted">Ovakvi izbori u simulaciji: {pct(past.pct, 1)} pogođeno od {int(past.n)}, povraćaj {signed(past.roi * 100)}%.</p>
       )}
       {!started && <Doubtful g={g} />}
-      {!started && <Stake g={g} proven={proven} />}
-      {g.postmortem && <p className="pm-short"><strong>{g.postmortem.category}.</strong> {g.postmortem.summary}</p>}
+      {!started && <Stake d={d} proven={proven} />}
+      {hit === false && g.postmortem && <p className="pm-short">Razlog: <strong>{g.postmortem.category.toLowerCase()}</strong></p>}
       <button type="button" className="more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? 'Sakrij detalje' : 'Detalji'}</button>
       {open && (
         <div id={id} className="details">
+          {hit === false && g.postmortem && <p>{g.postmortem.summary}</p>}
+          {started && g.advice && <p className="muted">{g.advice.reason}</p>}
           <dl className="facts">
+            <div><dt>Favorit po analizi</dt><dd>{side(g.pick).abbr} {pct(g.confidence)}</dd></div>
             <div><dt>Projekcija</dt><dd>{g.home.abbr} {num(projH, 0)} : {num(projA, 0)} {g.away.abbr}</dd></div>
             <div><dt>Razlika domaćina</dt><dd>{signed(g.margin)}</dd></div>
             <div><dt>Ukupno poena</dt><dd>{num(g.total, 0)}{g.odds?.total ? ` (granica ${num(g.odds.total, 1)})` : ''}</dd></div>
-            <div><dt>Prva prognoza</dt><dd>{(g.initial.pick === 'home' ? g.home : g.away).abbr} {pct(Math.max(g.initial.p, 1 - g.initial.p))}</dd></div>
+            <div><dt>Prva prognoza</dt><dd>{side(g.initial.pick).abbr} {pct(Math.max(g.initial.p, 1 - g.initial.p))}</dd></div>
             {g.odds && <div><dt>Kvote ({g.odds.provider})</dt><dd>{g.home.abbr} {odds(g.odds.home)}, {g.away.abbr} {odds(g.odds.away)}</dd></div>}
             {g.odds?.homeOpen && <div><dt>Početne kvote</dt><dd>{g.home.abbr} {odds(g.odds.homeOpen)}, {g.away.abbr} {odds(g.odds.awayOpen)}</dd></div>}
             {g.odds && <div><dt>Šansa po kvoti (ne utiče)</dt><dd>{g.home.abbr} {pct(g.odds.implied, 1)}</dd></div>}

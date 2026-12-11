@@ -76,7 +76,7 @@ export function Performance() {
         </Section>
       )}
       {s.liveAdvice && (
-        <Section title="Moje preporuke uživo" hint="Na svakoj kartici piše „Preporučujem da igraš” ili „Ne preporučujem da igraš”. Preporuka se zaključava na početku meča i ovde se meri. Pravilo: naša šansa bar 40% i bar 5% bolja od kvote. Isto pravilo u simulaciji od 2018/19 je bilo u minusu, pa su preporuke za sada papirne.">
+        <Section title="Moje preporuke uživo" hint="Na svakoj kartici piše „Igraj” ili „Bez uloga”. Preporuka se zaključava na početku meča i ovde se meri. Pravilo: naša šansa bar 40% i bar 5% bolja od kvote. Isto pravilo u simulaciji od 2018/19 je bilo u minusu, pa su preporuke za sada papirne.">
           <dl className="facts wide">
             <div><dt>Preporučeno</dt><dd>{int(s.liveAdvice.play.n)}{s.liveAdvice.play.n ? `, pogođeno ${int(s.liveAdvice.play.hit)} (${pct(s.liveAdvice.play.pct, 1)})` : ''}</dd></div>
             <div><dt>Prosečna kvota</dt><dd>{s.liveAdvice.play.n ? num(s.liveAdvice.play.odds, 2) : '–'}</dd></div>
