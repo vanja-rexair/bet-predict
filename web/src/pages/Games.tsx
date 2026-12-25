@@ -6,6 +6,7 @@ import { GameCard } from '../components/GameCard.tsx';
 import { Empty, Loading, RecordStrip, Segmented } from '../components/ui.tsx';
 import { LevelTable, useLevelPick } from '../components/LevelTable.tsx';
 import { levelRows, statsRows } from '../levels.ts';
+import { HistoryTable } from '../components/HistoryTable.tsx';
 
 type Scope = 'live' | 'season' | 'all';
 
@@ -34,6 +35,8 @@ export function Games() {
     if (!hist) return null;
     return levelRows(hist.rows.filter((r) => scope === 'season' || r.src === 'live').map((r) => ({ c: Math.max(r.p, 1 - r.p), hit: r.hit, odds: r.odds })));
   }, [scope, stats, hist]);
+  // Odigrani mečevi za izabrani period; history.json pokriva samo tekuću sezonu.
+  const played = useMemo(() => (hist && scope !== 'all' ? hist.rows.filter((r) => scope === 'season' || r.src === 'live') : []), [hist, scope]);
   const { pick, toggle, setAll } = useLevelPick();
   const rec = stats && (scope === 'live' ? stats.live : scope === 'season' ? stats.season : stats.overall);
   return (
@@ -63,6 +66,12 @@ export function Games() {
           <div className="grid-cards">{list.map((g) => <GameCard key={g.id} g={g} past={stats?.highlight ?? null} proven={stats?.betProven ?? false} />)}</div>
         </section>
       ))}
+      {scope !== 'all' && hist && (
+        <section className="day">
+          <h2>Odigrani mečevi <span className="muted">{played.length} {plural(played.length, 'meč', 'meča', 'mečeva')}, {played.filter((r) => r.hit).length} pogođeno</span></h2>
+          {!played.length ? <Empty>{scope === 'live' ? 'Još nema završenih mečeva sa prognozom zaključanom uživo.' : 'Još nema odigranih mečeva ove sezone.'}</Empty> : <HistoryTable key={scope} rows={played} />}
+        </section>
+      )}
     </>
   );
 }
