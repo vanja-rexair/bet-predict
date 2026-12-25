@@ -23,18 +23,24 @@ let timer: NodeJS.Timeout | undefined;
 const REMOTE_FILE = path.join(DATA_DIR, 'remote.txt');
 const remote = fs.existsSync(REMOTE_FILE) ? fs.readFileSync(REMOTE_FILE, 'utf8').trim().replace(/\/+$/, '') : '';
 const FILES = ['today', 'events', 'stats', 'history', 'recent', 'misses', 'teams'];
+/** Fudbal: fajlovi mogu da fale dok GitHub prvi put ne obradi fudbal. */
+const OPTIONAL = ['fb-today', 'fb-results', 'fb-stats'];
 async function mirror(): Promise<void> {
   if (running) return;
   running = true;
   lastRun = Date.now();
   try {
-    const got = await Promise.all(FILES.map(async (n) => {
+    const one = async (n: string) => {
       const r = await fetch(`${remote}/data/${n}.json`, { signal: AbortSignal.timeout(30_000) });
       if (!r.ok) throw new Error(`${n}: HTTP ${r.status}`);
       const text = await r.text();
       JSON.parse(text);
       return [n, text] as const;
-    }));
+    };
+    const got = [
+      ...(await Promise.all(FILES.map(one))),
+      ...(await Promise.all(OPTIONAL.map((n) => one(n).catch(() => null)))).filter((x): x is readonly [string, string] => x !== null),
+    ];
     fs.mkdirSync(PUBLIC_DIR, { recursive: true });
     for (const [n, text] of got) {
       const f = path.join(PUBLIC_DIR, `${n}.json`);
@@ -55,7 +61,7 @@ function runUpdate(): Promise<void> {
   running = true;
   lastRun = Date.now();
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'engine/src/cli.ts'), 'update'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'engine/src/cli.ts'), 'all'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let err = '';
     const kill = setTimeout(() => child.kill(), 45 * MIN); // zaglavljena provera ne sme da zaustavi praćenje
     child.stdout.on('data', (d) => process.stdout.write(d));

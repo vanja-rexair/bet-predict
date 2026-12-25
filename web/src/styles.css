@@ -218,3 +218,34 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; font-
 .why { font-size: 0.88rem; color: var(--ink-2); }
 .why summary { color: var(--ink-2); min-height: 40px; }
 .why p { padding-bottom: 8px; }
+
+/* Fudbal */
+.fb-tabs { margin-bottom: 16px; }
+.hint.gap { margin-bottom: 14px; }
+.fb-card .card-head { flex-wrap: wrap; }
+.fb-form { display: inline-flex; gap: 3px; }
+.fb-r { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; font-size: 0.7rem; font-weight: 700; color: #fff; cursor: default; }
+.fb-W { background: #1b7a37; } .fb-D { background: #5b5a55; } .fb-L { background: #b13030; }
+.fb-1x2 { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.fb-value { background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; }
+.fb-top { display: grid; gap: 4px; border-top: 1px solid var(--ring); padding-top: 8px; }
+.fb-markets { list-style: none; padding: 0; display: grid; gap: 2px; }
+.fb-markets li { display: grid; grid-template-columns: minmax(0, 1fr) 3.2em 8.5em auto; gap: 8px; align-items: center; font-size: 0.9rem; font-variant-numeric: tabular-nums; min-height: 36px; }
+.fb-m-p { text-align: right; font-weight: 600; }
+.fb-m-odd { color: var(--ink-3); font-size: 0.84rem; }
+.fb-add { font: inherit; font-size: 0.8rem; border: 1px solid var(--ring); background: transparent; color: var(--ink-2); border-radius: 999px; padding: 4px 10px; cursor: pointer; white-space: nowrap; min-height: 32px; }
+.fb-add.on { background: var(--ink); color: var(--page); border-color: var(--ink); font-weight: 600; }
+.fb-groups { display: grid; gap: 4px; }
+.fb-h2h { font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.fb-stats td, .fb-stats th { white-space: normal; }
+.fb-ticket { list-style: none; padding: 0; display: grid; gap: 0; margin-bottom: 16px; }
+.fb-ticket li { display: grid; grid-template-columns: minmax(0, 1fr) 7.5em auto; gap: 12px; align-items: end; padding: 12px 0; border-bottom: 1px solid var(--grid); }
+.fb-ticket li > div { display: grid; gap: 2px; }
+.fb-sum { margin-bottom: 14px; }
+.note.fb-bad { background: var(--miss-bg); }
+@media (max-width: 760px) {
+  .fb-markets li { grid-template-columns: minmax(0, 1fr) 3em auto; }
+  .fb-m-odd { grid-column: 1; grid-row: 2; }
+  .fb-ticket li { grid-template-columns: minmax(0, 1fr) 6.5em; }
+  .fb-ticket li > .preset { grid-column: 1 / -1; justify-self: start; }
+}

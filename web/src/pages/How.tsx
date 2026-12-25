@@ -104,6 +104,19 @@ export function How() {
         <p>Kad naša šansa za tim iznosi bar 40% i bar 5% je bolja od onoga što kvota traži (kvota 2,00 traži 50%). Može biti i autsajder, ako analiza vidi više nego kladionica. Preporuka se zaključava na početku meča i meri se na strani Učinak. Isto pravilo je u simulaciji bilo u minusu, pa se preporuke za sada prate papirno.</p>
       </Q>
 
+      <h2 className="faq-sub">Fudbal</h2>
+      <Q q="Kako se prave fudbalske prognoze?">
+        <p>Podaci su sa football-data.co.uk (besplatno, 38 liga): rezultati, poluvremena, udarci u okvir, xG i prosečne kvote kladionica. Svaki tim dobija procenu napada i odbrane iz mečeva u poslednje dve godine, a noviji mečevi vrede više, pa je forma uračunata. Pored golova koriste se i udarci u okvir, jer manje zavise od sreće. Iz toga se dobijaju očekivani golovi oba tima (Dixon-Coles model), a iz njih šansa za svaki mogući rezultat i za svaku igru: 1X2, duplu šansu, ukupno golova, golove domaćina i gosta, GG, poluvremena i kombinacije.</p>
+        <p>Kvote ne utiču na prognozu. Pored svake igre piše fer kvota: najmanja kvota za koju se igra isplati.</p>
+      </Q>
+      <Q q="Šta je „Naša odluka” kod fudbala?">
+        <p>Najverovatnija igra čija je fer kvota bar 1,30 (šansa do 77%). Po njoj se meč računa kao pogodak ili promašaj. Igre sa vrednošću, gde je kvota bolja od naše šanse, u simulaciji su bile u minusu, pa se samo prikazuju kao informacija.</p>
+      </Q>
+      <Q q="Zašto tiket sa mnogo parova skoro nikad ne prolazi?">
+        <p>Šanse parova se množe. Ako svaki par prolazi sa 75%, tiket od 4 para prolazi sa 32%, a tiket od 15 parova sa 1,3%. Kladionica na svaki par uračunava maržu, pa se i ona množi. Strana Tiket pokazuje stvarnu šansu i da li je ukupna kvota veća od fer kvote.</p>
+      </Q>
+      <Q q="Koje lige nisu pokrivene?"><p>Lige bez besplatnih podataka, na primer BiH, Srbija i ABA liga. Košarkaški igrači (poeni igrača) takođe nisu pokriveni.</p></Q>
+
       <h2 className="faq-sub">Terminologija</h2>
       <Q q="Elo">
         <p>Rejting snage tima, isti princip kao u šahu. Svaki tim ima broj (prosek je oko 1500). Posle meča pobednik uzima poene od poraženog: više ako je pobedio jačeg protivnika ili pobedio ubedljivo, manje ako je pobedio slabijeg. Iz razlike rejtinga dva tima, uz prednost domaćeg terena, dobija se šansa za pobedu.</p>

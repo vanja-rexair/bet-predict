@@ -11,6 +11,8 @@ on:
     - cron: '10,40 16-23,0-3 * * *'
     # Kraj kasnih mečeva i jutarnje osvežavanje rezultata i sastava.
     - cron: '13 4-7,10,13 * * *'
+    # Fudbal: evropski mečevi počinju od 11 do 20 UTC.
+    - cron: '40 9-15 * * *'
 permissions:
   contents: write
 concurrency:
@@ -42,20 +44,34 @@ jobs:
       - name: Zapis uspešnosti
         run: |
           mkdir -p state
-          if git fetch --depth 1 origin state; then git show FETCH_HEAD:live.json > state/live.json; fi
+          if git fetch --depth 1 origin state; then
+            git show FETCH_HEAD:live.json > state/live.json
+            git show FETCH_HEAD:football.json > state/football.json 2>/dev/null || rm -f state/football.json
+          fi
       - run: node --disable-warning=ExperimentalWarning engine/src/cli.ts update
+      # Fudbal ide i kad NBA deo ne uspe.
+      - name: Fudbal
+        if: ${{ !cancelled() }}
+        run: node --disable-warning=ExperimentalWarning engine/src/cli.ts football
       - name: Sačuvaj zapis uspešnosti
+        if: ${{ !cancelled() }}
         run: |
-          blob=$(git hash-object -w state/live.json)
-          tree=$(printf '100644 blob %s\tlive.json\n' "$blob" | git mktree)
+          : > /tmp/tree.txt
+          for f in live.json football.json; do
+            [ -f "state/$f" ] || continue
+            printf '100644 blob %s\t%s\n' "$(git hash-object -w "state/$f")" "$f" >> /tmp/tree.txt
+          done
+          tree=$(git mktree < /tmp/tree.txt)
           commit=$(git -c user.name=bot -c user.email=bot@users.noreply.github.com commit-tree "$tree" -m "zapis")
           git push -f origin "$commit:refs/heads/state"
       - name: Sačuvaj bazu
+        if: ${{ !cancelled() }}
         uses: actions/cache/save@v4
         with:
           path: data
           key: data-${{ github.run_id }}
       - name: Objavi prognoze
+        if: ${{ !cancelled() }}
         env:
           DEPLOY_KEY: ${{ secrets.DATA_DEPLOY_KEY }}
           DATA_REPO: ${{ vars.DATA_REPO }}
@@ -65,7 +81,7 @@ jobs:
           ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
           mkdir -p /tmp/pub/data
           cp data/public/*.json /tmp/pub/data/
-          printf '# NBA prognoze\n\nAutomatski objavljeni podaci. Nije savet za klađenje.\n' > /tmp/pub/README.md
+          printf '# NBA i fudbal prognoze\n\nAutomatski objavljeni podaci. Nije savet za klađenje.\n' > /tmp/pub/README.md
           cd /tmp/pub
           git init -q -b main
           git add -A

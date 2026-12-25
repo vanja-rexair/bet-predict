@@ -9,11 +9,13 @@ import { Mistakes } from './pages/Mistakes.tsx';
 import { How } from './pages/How.tsx';
 import { Teams } from './pages/Teams.tsx';
 import { Settings } from './pages/Settings.tsx';
+import { FootballPage } from './features/football/FootballPage.tsx';
 
 const PAGES: [string, string, ComponentType, string][] = [
   ['mecevi', 'Mečevi', Games, 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3v18M6 5.5c3 3.5 3 9.5 0 13M18 5.5c-3 3.5-3 9.5 0 13'],
   ['istorija', 'Istorija', Week, 'M12 4a8 8 0 1 1-7.5 5.2M4 4v5.5h5.5M12 8v4.5l3 2'],
   ['rezultati', 'Sezona', History, 'M4 6h16M4 12h16M4 18h10'],
+  ['fudbal', 'Fudbal', () => null, 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 7.5l3.8 2.8-1.5 4.4H9.7l-1.5-4.4zM12 3v4.5M15.8 10.3l4.6-1.6M14.3 14.7l2.8 4M9.7 14.7l-2.8 4M8.2 10.3 3.6 8.7'],
   ['ucinak', 'Učinak', Performance, 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
   ['greske', 'Greške', Mistakes, 'M12 4 2.5 20h19zM12 10v4M12 17v.5'],
   ['faq', 'FAQ', How, 'M9.5 9a2.6 2.6 0 1 1 3.8 2.3c-.9.5-1.3 1.1-1.3 2.2M12 17v.3M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18'],
@@ -29,15 +31,16 @@ export function App() {
     return () => removeEventListener('hashchange', f);
   }, []);
   useEffect(() => { void syncBackground().catch(() => undefined); }, []);
-  const page = PAGES.find(([k]) => k === route);
-  const Page = route === 'podesavanja' ? Settings : page?.[2] ?? Games;
+  const [section, sub = ''] = route.split('/');
+  const page = PAGES.find(([k]) => k === section);
+  const Page = section === 'podesavanja' ? Settings : page?.[2] ?? Games;
   return (
     <>
       <header className="top">
-        <a className="brand" href="#/mecevi"><img src="./icon.svg" alt="" width="28" height="28" />NBA predikcije</a>
+        <a className="brand" href="#/mecevi"><img src="./icon.svg" alt="" width="28" height="28" />Predikcije</a>
         <nav className="nav" aria-label="Glavna navigacija">
           {PAGES.map(([k, label, , d]) => (
-            <a key={k} href={`#/${k}`} aria-current={k === route ? 'page' : undefined}>
+            <a key={k} href={`#/${k}`} aria-current={k === section ? 'page' : undefined}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg><span>{label}</span>
             </a>
           ))}
@@ -51,7 +54,7 @@ export function App() {
           <p className="banner">Prikazani su podaci iz paketa aplikacije. <a href="#/podesavanja">Povežite servis</a> za sveže podatke i obaveštenja.</p>
         )}
         <h1 className="sr-only">{page?.[1] ?? 'Podešavanja'}</h1>
-        <Page />
+        {section === 'fudbal' ? <FootballPage sub={sub} /> : <Page />}
       </main>
     </>
   );

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['web/**', 'engine/src/types.ts', 'engine/src/market.ts', 'package-lock.json', '.github/workflows/site.yml']
+    paths: ['web/**', 'engine/src/types.ts', 'engine/src/market.ts', 'engine/src/football/types.ts', 'package-lock.json', '.github/workflows/site.yml']
 permissions:
   contents: read
   pages: write
