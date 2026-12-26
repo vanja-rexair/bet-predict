@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import type { FbResults, FbStats, FbToday, FbRecord } from '../../../../engine/src/football/types.ts';
-import { useData } from '../../api.ts';
-import { int, localDay, longDay, odds, pct, plural, shortDate, signed, time } from '../../format.ts';
+import { useData, useRefresh } from '../../api.ts';
+import { dayTime, int, localDay, longDay, odds, pct, plural, shortDate, signed, time } from '../../format.ts';
 import { Empty, Loading, RecordStrip, Section, Segmented, Verdict } from '../../components/ui.tsx';
 import { MatchCard } from './MatchCard.tsx';
+import { PickName } from './PickName.tsx';
 import { combine, useTicket, type TicketItem } from './ticket.ts';
 import { fairOdds, marketName } from './markets.ts';
 
@@ -31,8 +32,19 @@ export function FootballPage({ sub }: { sub: string }) {
 const rec = (r: FbRecord, label = '') => ({ label, total: r.n, hit: r.hit, miss: r.n - r.hit, pct: r.n ? r.hit / r.n : 0, market: null, logLoss: 0, brier: 0,
   flat: r.bets ? { n: r.bets, hit: r.betHit, odds: r.oddsSum / r.bets, roi: r.wonOdds / r.bets - 1 } : undefined });
 
+/** Kada su podaci napravljeni i dugme za proveru na zahtev. */
+function RefreshBar({ at, error, reload }: { at: string; error: boolean; reload: () => Promise<void> }) {
+  const { busy, checkedAt, refresh } = useRefresh(reload);
+  return (
+    <div className="bar-row">
+      <span className="muted" role="status">Podaci od {dayTime(at)}{error ? ', nema veze sa servisom' : checkedAt ? `, provereno u ${time(checkedAt)}` : ''}</span>
+      <button type="button" className="btn" onClick={refresh} disabled={busy}>{busy ? 'Proveravam…' : 'Proveri sada'}</button>
+    </div>
+  );
+}
+
 function Matches() {
-  const { data, error } = useData<FbToday>('fb-today.json', 120_000);
+  const { data, error, reload } = useData<FbToday>('fb-today.json', 120_000);
   const t = useTicket();
   const [lg, setLg] = useState('');
   const [sure, setSure] = useState(false);
@@ -49,7 +61,8 @@ function Matches() {
   if (!data) return <Loading error={error} />;
   return (
     <>
-      <p className="hint gap">Prognoza gleda prethodne mečeve (noviji vrede više), udarce u okvir, domaći teren, formu i snagu protivnika. Kvote ne utiču na izbor; uz svaku igru piše najmanja kvota za koju se isplati. Ažurirano u {time(data.generatedAt)}.</p>
+      <p className="hint gap">Prognoza gleda prethodne mečeve (noviji vrede više), udarce u okvir, domaći teren, formu i snagu protivnika. Kvote ne utiču na izbor; uz svaku igru piše najmanja kvota za koju se isplati.</p>
+      <RefreshBar at={data.generatedAt} error={error} reload={reload} />
       <div className="filters">
         <label className="field">Liga
           <select value={lg} onChange={(e) => setLg(e.target.value)}><option value="">Sve lige</option>{leagues.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
@@ -67,7 +80,9 @@ function Matches() {
 }
 
 function Results() {
-  const { data, error } = useData<FbResults>('fb-results.json', 300_000);
+  const { data, error, reload } = useData<FbResults>('fb-results.json', 300_000);
+  const info = useData<FbToday>('fb-today.json', 600_000).data;
+  const byId = useMemo(() => new Map((info?.markets ?? []).map((m) => [m.id, m])), [info]);
   const [src, setSrc] = useState<'all' | 'live' | 'test'>('all');
   const [res, setRes] = useState<'all' | 'hit' | 'miss'>('all');
   const [limit, setLimit] = useState(80);
@@ -77,6 +92,7 @@ function Results() {
   const hit = base.filter((r) => r.hit).length;
   return (
     <>
+      <RefreshBar at={data.generatedAt} error={error} reload={reload} />
       <div className="filters">
         <Segmented label="Izvor" value={src} onChange={setSrc} options={[['all', 'Sve'], ['live', 'Uživo'], ['test', 'Simulacija']]} />
         <Segmented label="Ishod" value={res} onChange={setRes} options={[['all', 'Svi'], ['hit', 'Pogođeni'], ['miss', 'Promašeni']]} />
@@ -85,12 +101,12 @@ function Results() {
       <p className="hint gap">Uživo: prognoza zaključana pre početka meča. Simulacija (poslednjih 60 dana): model je za svaki meč znao samo ranije mečeve.</p>
       {!rows.length ? <Empty>{src === 'live' ? 'Još nema završenih mečeva praćenih uživo.' : 'Nema mečeva za izabrane filtere.'}</Empty> : (
         <div className="table-wrap">
-          <table>
+          <table className="fb-results">
             <thead><tr><th>Datum</th><th>Meč</th><th className="r">Rezultat</th><th>Odluka</th><th className="r">Šansa</th><th>Ishod</th><th>Izvor</th></tr></thead>
             <tbody>
               {rows.slice(0, limit).map((r) => (
-                <tr key={r.id}>
-                  <td>{shortDate(r.date)}</td><td>{r.home} – {r.away}</td><td className="r">{r.hg} : {r.ag}</td><td>{r.pick}</td>
+                <tr key={r.id} className={r.hit ? 'is-hit' : 'is-miss'}>
+                  <td>{shortDate(r.date)}</td><td>{r.home} – {r.away}</td><td className="r">{r.hg} : {r.ag}</td><td><PickName id={r.pick} market={byId.get(r.pick)} home={r.home} away={r.away} score={r} /></td>
                   <td className="r">{pct(r.p)}</td><td><Verdict hit={r.hit} /></td><td className="muted">{r.src === 'live' ? 'Uživo' : 'Simulacija'}</td>
                 </tr>
               ))}

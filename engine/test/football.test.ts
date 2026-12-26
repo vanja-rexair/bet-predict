@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { choose, marketProbs, settle, valueBet } from '../src/football/markets.ts';
+import { MARKETS, choose, marketProbs, settle, valueBet } from '../src/football/markets.ts';
 import { fitLeague, lambdas, scoreMatrix } from '../src/football/model.ts';
 import { londonToUtc, type Match } from '../src/football/source.ts';
+import { explainMarket } from '../../web/src/features/football/markets.ts';
 
 const close = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
@@ -34,6 +35,21 @@ test('provera igara po rezultatu, uključujući kombinacije i poluvremena', () =
   assert.equal(settle('UG 3+', r), true);
   assert.equal(settle('GG', r), true);
   assert.equal(settle('I 1+', { hg: 2, ag: 1, h1: null, a1: null }), null, 'bez poluvremena nema ocene');
+});
+
+test('G 0-1 gleda samo golove gosta: Olympiakos - AEK 1:1 je pogodak', () => {
+  const r = { hg: 1, ag: 1, h1: null, a1: null };
+  assert.equal(settle('G 0-1', r), true);
+  assert.equal(settle('UG 0-1', r), false, 'ukupno golova bi bio promašaj');
+  assert.equal(settle('G 0-1', { ...r, ag: 2 }), false);
+});
+
+test('svaka igra ima objašnjenje', () => {
+  for (const m of MARKETS) assert.ok(explainMarket(m.id), m.id);
+  assert.equal(explainMarket('G 0-1'), 'Prolazi ako gost da najviše 1 gol. Gledaju se samo golovi gosta, ne ceo meč.');
+  assert.equal(explainMarket('UG 2'), 'Prolazi ako na meču ukupno padne tačno 2 gola.');
+  assert.equal(explainMarket('1X&2-6'), 'Prolazi ako domaćin ne gubi (pobeda ili nerešeno) i na meču ukupno padne od 2 do 6 golova.');
+  assert.equal(explainMarket('GG&3+'), 'Prolazi ako oba tima daju bar po 1 gol i na meču ukupno padne bar 3 gola.');
 });
 
 test('odluka ne zavisi od kvota, a vrednost je posebna informacija', () => {

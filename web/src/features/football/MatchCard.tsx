@@ -3,6 +3,7 @@ import type { FbMarketInfo, FbMatch, FbPick, FbTeamStats } from '../../../../eng
 import { num, odds, pct, shortDate, signed, time } from '../../format.ts';
 import { Chip, Verdict } from '../../components/ui.tsx';
 import { fairOdds, marketName } from './markets.ts';
+import { PickName } from './PickName.tsx';
 import { useTicket, type TicketItem } from './ticket.ts';
 
 type Ticket = ReturnType<typeof useTicket>;
@@ -94,7 +95,7 @@ function PickBlock({ g, pick, markets, t }: { g: FbMatch; pick: FbPick; markets:
   return (
     <div className="decision">
       <p className="decision-main">
-        <span><span className="decision-label">Naša odluka</span><strong>{name}</strong></span>
+        <span><span className="decision-label">Naša odluka</span><strong><PickName id={pick.id} market={markets.get(pick.id)} home={g.home} away={g.away} score={g.result} /></strong></span>
         {!g.locked && <AddButton g={g} id={pick.id} name={name} p={pick.p} t={t} />}
       </p>
       <p className="decision-meta">

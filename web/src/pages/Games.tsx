@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { GameView, HistoryRow, Stats } from '../../../engine/src/types.ts';
-import { getBudget, refreshServer, useData } from '../api.ts';
+import { getBudget, useData, useRefresh } from '../api.ts';
 import { int, localDay, longDay, num, plural, time } from '../format.ts';
 import { GameCard } from '../components/GameCard.tsx';
 import { Empty, Loading, RecordStrip, Segmented } from '../components/ui.tsx';
@@ -15,7 +15,7 @@ export function Games() {
   const stats = useData<Stats>('stats.json', 300_000).data;
   const hist = useData<{ rows: HistoryRow[] }>('history.json', 300_000).data;
   const [scope, setScope] = useState<Scope>('season');
-  const [busy, setBusy] = useState(false);
+  const { busy, refresh } = useRefresh(reload);
   const days = useMemo(() => {
     const m = new Map<string, GameView[]>();
     for (const g of data?.games ?? []) {
@@ -24,12 +24,6 @@ export function Games() {
     }
     return [...m.values()];
   }, [data]);
-  const refresh = async () => {
-    setBusy(true);
-    await refreshServer();
-    reload();
-    setTimeout(() => { reload(); setBusy(false); }, 20_000);
-  };
   const levels = useMemo(() => {
     if (scope === 'all') return stats ? statsRows(stats) : null;
     if (!hist) return null;

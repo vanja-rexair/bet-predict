@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { confidenceLabel, int, level, num, pct, signed } from '../format.ts';
 import type { Flat, RecordRow } from '../../../engine/src/types.ts';
 
@@ -61,6 +61,37 @@ export function Loading({ error }: { error: boolean }) {
 
 export function Verdict({ hit }: { hit: boolean }) {
   return <span className={`verdict ${hit ? 'hit' : 'miss'}`}><span aria-hidden="true">{hit ? '✓' : '✕'}</span> {hit ? 'Pogodak' : 'Promašaj'}</span>;
+}
+
+/**
+ * Tekst sa objašnjenjem koje se otvara prelaskom miša, fokusom ili dodirom.
+ * Oblačić je `fixed` da ga ne bi odsekla tabela koja se pomera u stranu.
+ */
+export function Explain({ children, tip }: { children: ReactNode; tip: ReactNode }) {
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+  const ref = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const show = () => {
+    const r = ref.current!.getBoundingClientRect();
+    const left = Math.max(12, Math.min(r.left, document.documentElement.clientWidth - 312));
+    setPos(r.bottom + 170 > innerHeight ? { left, bottom: innerHeight - r.top + 6 } : { left, top: r.bottom + 6 });
+  };
+  const hide = () => setPos(null);
+  const open = pos !== null;
+  useEffect(() => {
+    if (!open) return;
+    addEventListener('scroll', hide, true);
+    addEventListener('resize', hide);
+    return () => { removeEventListener('scroll', hide, true); removeEventListener('resize', hide); };
+  }, [open]);
+  return (
+    <>
+      <button ref={ref} type="button" className="explain" aria-describedby={open ? id : undefined} onClick={show} onFocus={show} onBlur={hide}
+        onPointerEnter={(e) => e.pointerType === 'mouse' && show()} onPointerLeave={(e) => e.pointerType === 'mouse' && hide()}
+        onKeyDown={(e) => { if (e.key === 'Escape') hide(); }}>{children}</button>
+      {pos && <span role="tooltip" id={id} className="explain-tip" style={pos}>{tip}</span>}
+    </>
+  );
 }
 
 /** Status sigurnosti prognoze; tekst nosi značenje, boja samo pomaže. */

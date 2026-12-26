@@ -41,7 +41,36 @@ export async function refreshServer(): Promise<boolean> {
   }
 }
 
-export interface Loaded<T> { data: T | null; error: boolean; reload: () => void }
+/** Čeka da servis završi proveru; na statičnom hostingu ili bez veze odmah se vraća. */
+async function serverIdle(signal: AbortSignal): Promise<void> {
+  for (let i = 0; i < 300 && !signal.aborted; i++) {
+    try {
+      const r = await fetch(`${base()}/api/status`, { cache: 'no-store', signal });
+      if (!r.ok || !((await r.json()) as { running: boolean }).running) return;
+    } catch { return; }
+    await new Promise((ok) => setTimeout(ok, 2000));
+  }
+}
+
+/** Dugme „Proveri sada“: servis preuzme nove podatke, pa se ekran ponovo učita. */
+export function useRefresh(reload: () => Promise<void>): { busy: boolean; checkedAt: string | null; refresh: () => Promise<void> } {
+  const [busy, setBusy] = useState(false);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const ctl = useRef<AbortController | null>(null);
+  useEffect(() => () => ctl.current?.abort(), []);
+  const refresh = async () => {
+    const c = (ctl.current = new AbortController());
+    setBusy(true);
+    if (await refreshServer()) await serverIdle(c.signal);
+    if (c.signal.aborted) return;
+    await reload();
+    setCheckedAt(new Date().toISOString());
+    setBusy(false);
+  };
+  return { busy, checkedAt, refresh };
+}
+
+export interface Loaded<T> { data: T | null; error: boolean; reload: () => Promise<void> }
 
 /** Učitava JSON, čuva poslednju kopiju za rad bez mreže i osvežava dok je ekran vidljiv. */
 export function useData<T>(name: string, everyMs = 60_000): Loaded<T> {
@@ -70,5 +99,5 @@ export function useData<T>(name: string, everyMs = 60_000): Loaded<T> {
     document.addEventListener('visibilitychange', vis);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); ctl.current?.abort(); };
   }, [load, everyMs]);
-  return { data, error, reload: () => void load() };
+  return { data, error, reload: load };
 }
