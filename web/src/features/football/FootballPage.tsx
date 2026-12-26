@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import type { FbResults, FbStats, FbToday, FbRecord } from '../../../../engine/src/football/types.ts';
+import type { FbMatch, FbResults, FbStats, FbToday, FbRecord } from '../../../../engine/src/football/types.ts';
 import { useData, useRefresh } from '../../api.ts';
 import { dayTime, int, localDay, longDay, odds, pct, plural, shortDate, signed, time } from '../../format.ts';
 import { Empty, Loading, RecordStrip, Section, Segmented, Verdict } from '../../components/ui.tsx';
 import { MatchCard } from './MatchCard.tsx';
+import { useLive, withLive } from './useLive.ts';
 import { PickName } from './PickName.tsx';
 import { combine, useTicket, type TicketItem } from './ticket.ts';
 import { fairOdds, marketName } from './markets.ts';
@@ -32,6 +33,8 @@ export function FootballPage({ sub }: { sub: string }) {
 const rec = (r: FbRecord, label = '') => ({ label, total: r.n, hit: r.hit, miss: r.n - r.hit, pct: r.n ? r.hit / r.n : 0, market: null, logLoss: 0, brier: 0,
   flat: r.bets ? { n: r.bets, hit: r.betHit, odds: r.oddsSum / r.bets, roi: r.wonOdds / r.bets - 1 } : undefined });
 
+const NONE: FbMatch[] = [];
+
 /** Kada su podaci napravljeni i dugme za proveru na zahtev. */
 function RefreshBar({ at, error, reload }: { at: string; error: boolean; reload: () => Promise<void> }) {
   const { busy, checkedAt, refresh } = useRefresh(reload);
@@ -45,6 +48,7 @@ function RefreshBar({ at, error, reload }: { at: string; error: boolean; reload:
 
 function Matches() {
   const { data, error, reload } = useData<FbToday>('fb-today.json', 120_000);
+  const { live, error: liveError, reload: reloadLive } = useLive(data?.matches ?? NONE);
   const t = useTicket();
   const [lg, setLg] = useState('');
   const [sure, setSure] = useState(false);
@@ -62,7 +66,8 @@ function Matches() {
   return (
     <>
       <p className="hint gap">Prognoza gleda prethodne mečeve (noviji vrede više), udarce u okvir, domaći teren, formu i snagu protivnika. Kvote ne utiču na izbor; uz svaku igru piše najmanja kvota za koju se isplati.</p>
-      <RefreshBar at={data.generatedAt} error={error} reload={reload} />
+      <RefreshBar at={data.generatedAt} error={error} reload={async () => { await Promise.all([reload(), reloadLive()]); }} />
+      {liveError && <p className="hint gap" role="status">Rezultati uživo trenutno nisu dostupni.</p>}
       <div className="filters">
         <label className="field">Liga
           <select value={lg} onChange={(e) => setLg(e.target.value)}><option value="">Sve lige</option>{leagues.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
@@ -72,7 +77,7 @@ function Matches() {
       {!days.length ? <Empty>Nema zakazanih mečeva za izabrane filtere. Raspored izlazi dva do tri dana unapred.</Empty> : days.map((list) => (
         <section key={localDay(list[0].start)} className="day">
           <h2>{longDay(list[0].start)} <span className="muted">{list.length} {plural(list.length, 'meč', 'meča', 'mečeva')}</span></h2>
-          <div className="grid-cards">{list.map((g) => <MatchCard key={g.id} g={g} markets={data.markets} t={t} />)}</div>
+          <div className="grid-cards">{list.map((g) => <MatchCard key={g.id} g={withLive(g, live.get(g.id))} live={live.get(g.id)} markets={data.markets} t={t} />)}</div>
         </section>
       ))}
     </>

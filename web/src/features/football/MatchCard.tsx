@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import type { FbMarketInfo, FbMatch, FbPick, FbTeamStats } from '../../../../engine/src/football/types.ts';
+import type { LiveGame } from '../../../../engine/src/football/live.ts';
 import { num, odds, pct, shortDate, signed, time } from '../../format.ts';
 import { Chip, Verdict } from '../../components/ui.tsx';
 import { fairOdds, marketName } from './markets.ts';
@@ -108,26 +109,30 @@ function PickBlock({ g, pick, markets, t }: { g: FbMatch; pick: FbPick; markets:
   );
 }
 
-export function MatchCard({ g, markets, t }: { g: FbMatch; markets: FbMarketInfo[]; t: Ticket }) {
+export function MatchCard({ g, live, markets, t }: { g: FbMatch; live?: LiveGame; markets: FbMarketInfo[]; t: Ticket }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const byId = new Map(markets.map((m) => [m.id, m]));
   const r = g.result;
+  const playing = !r && live?.state === 'in' ? live : null;
+  const score = r ?? playing;
   const cls = r && r.hit !== null ? (r.hit ? ' is-hit' : ' is-miss') : '';
   // Najverovatnije igre koje još imaju smisla (poštena kvota bar 1,10), bez konačne odluke.
   const top = Object.entries(g.probs).filter(([k, p]) => k !== g.pick.id && p <= 0.91 && p >= 0.5).sort((x, y) => y[1] - x[1]).slice(0, 5);
   return (
     <article className={`card fb-card${cls}`}>
       <header className="card-head">
-        {r && r.hit !== null ? <Verdict hit={r.hit} /> : <time dateTime={g.start}>{time(g.start)}</time>}
+        {r && r.hit !== null ? <Verdict hit={r.hit} />
+          : playing ? <span className="live"><i aria-hidden="true" />{playing.halftime ? 'Poluvreme' : `Uživo ${playing.clock}`}</span> : <time dateTime={g.start}>{time(g.start)}</time>}
         <span>{g.country}, {g.league}</span>
-        {g.locked && !r && <span className="tag">Počeo, čeka rezultat</span>}
+        {r && r.hit === null && <span className="tag">Završen, nema podataka o poluvremenu</span>}
+        {g.locked && !score && <span className="tag">{live?.state === 'off' ? 'Odložen ili prekinut' : 'Počeo, čeka rezultat'}</span>}
       </header>
-      {([[g.home, g.home_, g.lh, r?.hg], [g.away, g.away_, g.la, r?.ag]] as const).map(([name, s, xg, score]) => (
+      {([[g.home, g.home_, g.lh, score?.hg], [g.away, g.away_, g.la, score?.ag]] as const).map(([name, s, xg, goals]) => (
         <div key={name} className="team">
           <span className="team-name">{name}{s.pos ? <span className="muted"> ({s.pos}.)</span> : null}</span>
           <Form s={s} />
-          {score !== undefined ? <span className="score">{score}</span> : <span className="prob" title="Očekivani golovi">{num(xg, 1)}</span>}
+          {goals !== undefined ? <span className="score">{goals}</span> : <span className="prob" title="Očekivani golovi">{num(xg, 1)}</span>}
         </div>
       ))}
       <p className="fb-1x2">

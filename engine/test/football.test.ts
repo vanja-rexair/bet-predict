@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { MARKETS, choose, marketProbs, settle, valueBet } from '../src/football/markets.ts';
 import { fitLeague, lambdas, scoreMatrix } from '../src/football/model.ts';
 import { londonToUtc, type Match } from '../src/football/source.ts';
+import { findLive, parseLive } from '../src/football/live.ts';
 import { explainMarket } from '../../web/src/features/football/markets.ts';
 
 const close = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -42,6 +43,28 @@ test('G 0-1 gleda samo golove gosta: Olympiakos - AEK 1:1 je pogodak', () => {
   assert.equal(settle('G 0-1', r), true);
   assert.equal(settle('UG 0-1', r), false, 'ukupno golova bi bio promašaj');
   assert.equal(settle('G 0-1', { ...r, ag: 2 }), false);
+});
+
+test('ESPN: poluvreme iz spiska golova, odložen meč nema ishod', () => {
+  const ev = (name: string, completed: boolean, hs: string, mins: string[]) => ({ date: '2026-12-26T15:00Z', status: { displayClock: "90'", type: { name, state: 'post', completed } },
+    competitions: [{ competitors: [{ homeAway: 'home', score: hs, team: { id: '1', displayName: 'Queens Park Rangers' } }, { homeAway: 'away', score: '0', team: { id: '2', displayName: 'Bristol City' } }],
+      details: mins.map((m) => ({ scoringPlay: true, clock: { displayValue: m }, team: { id: '1' } })) }] });
+  const [a, b, c] = parseLive({ events: [ev('STATUS_FULL_TIME', true, '2', ["45'+2'", "46'"]), ev('STATUS_FULL_TIME', true, '2', ["10'"]), ev('STATUS_POSTPONED', false, '0', [])] });
+  assert.deepEqual([a.state, a.hg, a.h1, a.a1], ['done', 2, 1, 0]);
+  assert.equal(b.h1, null, 'nepotpun spisak golova ne daje poluvreme');
+  assert.equal(c.state, 'off');
+});
+
+test('uparivanje sa ESPN-om traži oba tima i isto vreme', () => {
+  const g = (home: string, away: string) => ({ start: '2026-12-26T15:00:00.000Z', home, away, state: 'done' as const, clock: '', halftime: false, hg: 0, ag: 0, h1: 0, a1: 0 });
+  const list = [g('Queens Park Rangers', 'Bristol City'), g('Bristol Rovers', 'Walsall'), g('Dundee', 'St Mirren'), g('Falkirk', 'Dundee United'), g("Partick Thistle", "Queen's Park")];
+  const find = (home: string, away: string, start = '2026-12-26T15:00:00.000Z') => findLive({ start, home, away }, list)?.home;
+  assert.equal(find('QPR', 'Bristol City'), 'Queens Park Rangers');
+  assert.equal(find('Bristol Rvs', 'Walsall'), 'Bristol Rovers');
+  assert.equal(find('Falkirk', 'Dundee United'), 'Falkirk');
+  assert.equal(find('Partick', 'Queens Park'), 'Partick Thistle');
+  assert.equal(find('Cove Rangers', 'Peterhead'), undefined);
+  assert.equal(find('QPR', 'Bristol City', '2026-12-27T15:00:00.000Z'), undefined);
 });
 
 test('svaka igra ima objašnjenje', () => {
