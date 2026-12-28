@@ -1,4 +1,4 @@
-# 🏀 bet-predict
+# 🏀⚽ bet-predict
 
 NBA and football match predictions built entirely on free data. No accounts, API keys or paid services.
 
@@ -25,7 +25,7 @@ The app follows every match, gives win probabilities, records what changes befor
 ## Features
 
 - **NBA:** win probability, projected score, injuries with sources, live win probability and match events.
-- **Football:** 38 leagues, with probabilities for 1X2, double chance, goals, both teams to score, halves and combinations.
+- **Football:** 38 leagues and 64 markets, with fair odds, live scores, form, league position and head-to-head results.
 - **One final decision per match**, locked at the start and graded as a hit or a miss.
 - **Full track record:** matches played, hits, misses, success rate and return, with live results kept apart from simulation.
 - **Mistake analysis:** every missed NBA prediction gets an explanation.
@@ -63,7 +63,16 @@ Then open <http://localhost:8787>. On Windows you can double-click `start.cmd` i
 | `npm run autostart:remove` | Removes the autostart entry |
 | `npm run github` | Sets up tracking on GitHub Actions |
 
-To update football separately, run `npm -w engine run cli -- football`.
+Football commands:
+
+| Command | What it does |
+| --- | --- |
+| `npm -w engine run cli -- football` | Downloads new data and updates football predictions |
+| `npm -w engine run cli -- football-ingest` | Downloads football data only |
+| `npm -w engine run cli -- football-tune` | Compares model settings on past seasons |
+| `npm -w engine run cli -- all` | Updates both NBA and football |
+
+The bootstrap command sets up the NBA model only. The server updates both sports, so football appears after its first full check.
 
 ## Automatic tracking
 
@@ -95,15 +104,58 @@ If the server was off before a match started, the last recorded prediction count
 
 ## How the football model works
 
-Data comes from [football-data.co.uk](https://www.football-data.co.uk). A Dixon-Coles model estimates each team's attack and defence from the last two years, with recent matches weighted more heavily and shots on target used alongside goals.
+| Step | Details |
+| --- | --- |
+| **Data** | Results, half-time scores, shots on target, xG where available and average bookmaker odds from [football-data.co.uk](https://www.football-data.co.uk), since 2021/22 |
+| **Live scores** | ESPN, refreshed every minute while the app is open |
+| **Team strength** | Attack and defence for each team, estimated from the last two years. Recent matches count more |
+| **Goals and shots** | The target is half goals and half shots on target, because shots depend less on luck. Leagues without shot data use goals only |
+| **Probabilities** | A Dixon-Coles model turns expected goals into a chance for every score, and from there for every market |
+| **Evaluation** | Walk-forward: each week is predicted using only matches played before it |
 
-The final decision is the most likely market with fair odds of at least 1.30. Bets where the odds beat the model's estimate lost money in simulation, so they are shown for information only.
+### Leagues
+
+| Region | Leagues |
+| --- | --- |
+| **England** | Premier League, Championship, League One, League Two, National League |
+| **Scotland** | Premiership, Championship, League One, League Two |
+| **Germany, Italy, Spain, France** | Top two divisions in each country |
+| **Rest of Europe** | Austria, Belgium, Denmark, Finland, Greece, Ireland, Netherlands, Norway, Poland, Portugal, Romania, Russia, Sweden, Switzerland, Turkey |
+| **Americas and Asia** | Argentina, Brazil, Mexico, USA, China, Japan |
+
+Sixteen of these leagues have full-time scores only, so half-time markets are not available for them: Argentina, Austria, Brazil, China, Denmark, Finland, Ireland, Japan, Mexico, Norway, Poland, Romania, Russia, Sweden, Switzerland and the USA.
+
+### Markets
+
+- Match result (1X2) and double chance
+- Total goals, home goals and away goals
+- Both teams to score
+- First-half and second-half goals, and a goal in both halves
+- Combinations, such as home win and 2+ goals
+
+### Final decision and tickets
+
+The final decision is the most likely market with fair odds of at least 1.30, which means a probability of up to 77%. It locks at kick-off and decides whether the match counts as a hit or a miss.
+
+The ticket builder multiplies the probabilities of the selected matches. Enter your bookmaker's odds to see whether the combined price is better than the fair one.
+
+### Results so far
+
+Simulation from August 2023 to 26 December 2026:
+
+| Measure | Result |
+| --- | --- |
+| Final decisions | 75.7% correct over 41,437 matches |
+| Bets where odds looked better than the model's estimate | −10.8% return over 12,153 bets |
+| 1X2 log loss (lower is better) | 1.020 for the model, 0.999 for bookmaker odds |
+
+The bookmakers are still more accurate on 1X2, so value bets are shown for information only. A high hit rate does not mean profit, because safer picks have lower odds.
 
 ## Project structure
 
 ```text
 engine/              Data, models, tracking and local server (TypeScript on Node.js)
-  src/football/      Football data, model and markets
+  src/football/      Football data, model, markets, simulation and live scores
   src/ml/            Regression, boosting, ratings and metrics
   src/model/         NBA features, ensemble and mistake analysis
   src/pipeline/      Ingest, training, update and JSON export
@@ -181,11 +233,22 @@ Dean Oliver's four factors:
 
 ## Limitations
 
+### NBA
+
 | Not included | Reason |
 | --- | --- |
 | Player distance and speed (Second Spectrum) | No free source; recent minutes are used instead |
 | Public and sharp money split | No free source; line movement is shown instead |
 | LSTM / RNN | Optional in the specification |
 | Player age in workload | Not in the free historical data; the whole rotation's minutes are used |
+
+### Football
+
+- Leagues without free data are not covered, for example Serbia and Bosnia and Herzegovina.
+- Injuries, line-ups and team news are not part of the model.
+- Bookmaker odds are available only for 1X2 and over/under 2.5 goals.
+- New or promoted teams have little data, so their matches are marked as less reliable.
+
+### Data sources
 
 Most data sources are unofficial and may change format without notice.
