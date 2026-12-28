@@ -1,17 +1,19 @@
 import { useId, useState } from 'react';
 import type { BetStat, GameView, OutPlayer, TeamRef } from '../../../engine/src/types.ts';
-import { dayTime, int, num, odds, pct, quarter, shortDate, signed, time } from '../format.ts';
+import { dayTime, int, money, num, odds, pct, quarter, shortDate, signed, time } from '../format.ts';
 import { getBudget } from '../api.ts';
 import { decide, decisionHit, stakeRsd, type Decision as Choice } from '../../../engine/src/market.ts';
 import { Decision } from './Decision.tsx';
 import { Verdict } from './ui.tsx';
 import { Diverging } from './charts.tsx';
+import { fromEngine, t } from '../i18n/index.ts';
+import { adviceEn, categoryEn, eventEn, groupEn, injuryEn, noteEn, statusEn, summaryEn } from '../i18n/engineText.ts';
 
-function TeamLine({ t, p, strong, score, won, odd }: { t: TeamRef; /** Šansa i kvota se posle meča ne prikazuju. */ p: number | null; strong: boolean; score: number | null; won: boolean; odd: number | null }) {
+function TeamLine({ team, p, strong, score, won, odd }: { team: TeamRef; /** Šansa i kvota se posle meča ne prikazuju. */ p: number | null; strong: boolean; score: number | null; won: boolean; odd: number | null }) {
   return (
     <div className={`team${strong ? ' picked' : ''}`}>
-      <span className="team-name">{t.name}{won && <span className="sr-only"> (pobednik)</span>}</span>
-      {p !== null && <span className="odd"><span className="odd-label">kvota</span> {odds(odd)}</span>}
+      <span className="team-name">{team.name}{won && <span className="sr-only">{t(' (winner)', ' (pobednik)')}</span>}</span>
+      {p !== null && <span className="odd"><span className="odd-label">{t('odds', 'kvota')}</span> {odds(odd)}</span>}
       {p !== null && <span className="prob">{pct(p)}</span>}
       {score !== null && <span className={`score${won ? ' won' : ''}`}>{score}</span>}
     </div>
@@ -22,21 +24,21 @@ function TeamLine({ t, p, strong, score, won, odd }: { t: TeamRef; /** Šansa i 
 function Source({ o }: { o: OutPlayer }) {
   if (!o.reason) return null;
   const when = o.reported ? `, ${dayTime(o.reported)}` : '';
-  const src = o.source === 'NBA' ? 'zvanični NBA izveštaj' : 'ESPN';
-  return <span className="src">Izvor: {o.url ? <a href={o.url} target="_blank" rel="noreferrer">{src}</a> : src}{when}</span>;
+  const src = o.source === 'NBA' ? t('official NBA report', 'zvanični NBA izveštaj') : 'ESPN';
+  return <span className="src">{t('Source', 'Izvor')}: {o.url ? <a href={o.url} target="_blank" rel="noreferrer">{src}</a> : src}{when}</span>;
 }
 
 /** Neizvesni igrači stoje odmah na kartici, sa razlogom i izvorom. */
 function Doubtful({ g }: { g: GameView }) {
-  const list = ([[g.away, g.outAway], [g.home, g.outHome]] as const).flatMap(([t, l]) => l.filter((o) => o.status !== 'Ne igra').map((o) => ({ t, o })));
+  const list = ([[g.away, g.outAway], [g.home, g.outHome]] as const).flatMap(([team, l]) => l.filter((o) => o.status !== 'Ne igra').map((o) => ({ team, o })));
   if (!list.length) return null;
   return (
     <div className="doubt">
-      <strong>Neizvesni</strong>
+      <strong>{t('In doubt', 'Neizvesni')}</strong>
       <ul>
-        {list.map(({ t, o }) => (
-          <li key={t.id + o.name}>
-            {o.name} ({t.abbr}): {o.reason ?? 'razlog se učitava'}{o.expected ? `, moguć povratak ${shortDate(o.expected).replace(/ [0-9]{4}[.]$/, '')}` : ''} <Source o={o} />
+        {list.map(({ team, o }) => (
+          <li key={team.id + o.name}>
+            {o.name} ({team.abbr}): {o.reason ? fromEngine(injuryEn, o.reason) : t('reason loading', 'razlog se učitava')}{o.expected ? `, ${t('possible return', 'moguć povratak')} ${shortDate(o.expected, false)}` : ''} <Source o={o} />
           </li>
         ))}
       </ul>
@@ -44,13 +46,13 @@ function Doubtful({ g }: { g: GameView }) {
   );
 }
 
-function Outs({ t, list }: { t: TeamRef; list: OutPlayer[] }) {
-  if (!list.length) return <p><strong>{t.name}:</strong> nema prijavljenih povreda važnih igrača.</p>;
+function Outs({ team, list }: { team: TeamRef; list: OutPlayer[] }) {
+  if (!list.length) return <p><strong>{team.name}:</strong> {t('no reported injuries to important players.', 'nema prijavljenih povreda važnih igrača.')}</p>;
   return (
     <div>
-      <strong>{t.name}</strong>
+      <strong>{team.name}</strong>
       <ul className="plain">
-        {list.map((o) => <li key={o.name}>{o.name}: {o.status.toLowerCase()}{o.reason ? `, ${o.reason}` : ''} <span className="muted">(prosek {o.min} min, uticaj {signed(o.impact)})</span> <Source o={o} /></li>)}
+        {list.map((o) => <li key={o.name}>{o.name}: {fromEngine(statusEn, o.status).toLowerCase()}{o.reason ? `, ${fromEngine(injuryEn, o.reason)}` : ''} <span className="muted">({t('average', 'prosek')} {o.min} min, {t('impact', 'uticaj')} {signed(o.impact)})</span> <Source o={o} /></li>)}
       </ul>
     </div>
   );
@@ -60,7 +62,7 @@ function Outs({ t, list }: { t: TeamRef; list: OutPlayer[] }) {
 function Stake({ d, proven }: { d: Choice; proven: boolean }) {
   const s = d.play && d.odds ? stakeRsd(d.p, d.odds, getBudget()) : 0;
   if (!s) return null;
-  return <p className="stake"><span>Predlog uloga: <strong>{int(s)} din</strong></span><span className="muted small">dobitak +{int(Math.round(s * (d.odds! - 1)))} din{proven ? '' : ', papirno'}</span></p>;
+  return <p className="stake"><span>{t('Suggested stake', 'Predlog uloga')}: <strong>{money(s)}</strong></span><span className="muted small">{t('profit', 'dobitak')} +{money(Math.round(s * (d.odds! - 1)))}{proven ? '' : t(', on paper', ', papirno')}</span></p>;
 }
 
 /** Objašnjenje zvezdice; otvara se prelaskom miša, fokusom ili dodirom. */
@@ -73,15 +75,17 @@ function StarTip({ g }: { g: GameView }) {
     <span className="star" onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(true)} onPointerLeave={() => setHover(false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { setPinned(false); setHover(false); } }}>
       <button type="button" aria-expanded={pinned || hover} aria-describedby={pinned || hover ? id : undefined} onClick={() => setPinned(!pinned)} onBlur={() => setPinned(false)}>
-        ★ Siguran i dobra kvota <span className="q" aria-hidden="true">?</span>
+        ★ {t('Safe pick, good odds', 'Siguran i dobra kvota')} <span className="q" aria-hidden="true">?</span>
       </button>
       {(pinned || hover) && (
         <span role="tooltip" id={id} className="star-tip">
-          <strong>Zvezdica</strong> znači dve stvari odjednom: analiza timu daje bar 70% šanse, a kvota je bar 5% bolja od naše procene.
+          {t(<><strong>The star</strong> means two things at once: our analysis gives the team at least 70%, and the odds are at least 5% better than our estimate.</>,
+            <><strong>Zvezdica</strong> znači dve stvari odjednom: analiza timu daje bar 70% šanse, a kvota je bar 5% bolja od naše procene.</>)}
           <br /><br />
-          <strong>Bolja kvota:</strong> za šansu od {pct(g.confidence)} poštena kvota je {odds(1 / g.confidence)}, a nudi se {odds(odd)}. Razlika je {signed((g.confidence * odd - 1) * 100)}%.
+          {t(<><strong>Better odds:</strong> for a {pct(g.confidence)} chance the fair odds are {odds(1 / g.confidence)}, and {odds(odd)} is on offer. The difference is {signed((g.confidence * odd - 1) * 100)}%.</>,
+            <><strong>Bolja kvota:</strong> za šansu od {pct(g.confidence)} poštena kvota je {odds(1 / g.confidence)}, a nudi se {odds(odd)}. Razlika je {signed((g.confidence * odd - 1) * 100)}%.</>)}
           <br /><br />
-          Kvota ne utiče na prognozu i zvezdica nije garancija dobitka.
+          {t('The odds do not affect the prediction, and the star does not guarantee a win.', 'Kvota ne utiče na prognozu i zvezdica nije garancija dobitka.')}
         </span>
       )}
     </span>
@@ -106,51 +110,51 @@ export function GameCard({ g, past, proven }: { g: GameView; past: BetStat | nul
   return (
     <article className={`card${hit === null ? (g.highlight ? ' is-top' : '') : hit ? ' is-hit' : ' is-miss'}`}>
       <header className="card-head">
-        {live ? <span className="live"><i aria-hidden="true" />Uživo, {quarter(g.live.period, g.live.clock)}</span>
-          : g.result ? <Verdict hit={hit!} /> : started ? <span className="muted">Čeka se zvaničan rezultat</span> : <time dateTime={g.start}>{time(g.start)}</time>}
-        {g.playoff && <span className="muted">Plej-of</span>}
+        {live ? <span className="live"><i aria-hidden="true" />{t('Live', 'Uživo')}, {quarter(g.live.period, g.live.clock)}</span>
+          : g.result ? <Verdict hit={hit!} /> : started ? <span className="muted">{t('Waiting for the official result', 'Čeka se zvaničan rezultat')}</span> : <time dateTime={g.start}>{time(g.start)}</time>}
+        {g.playoff && <span className="muted">{t('Playoffs', 'Plej-of')}</span>}
         {g.highlight && <StarTip g={g} />}
       </header>
-      <TeamLine t={g.away} p={hit === null ? 1 - shown : null} strong={homeWon === null ? d.side === 'away' : !homeWon} score={started ? as : null} won={homeWon === false} odd={g.odds?.away ?? null} />
-      <TeamLine t={g.home} p={hit === null ? shown : null} strong={homeWon === null ? d.side === 'home' : homeWon} score={started ? hs : null} won={homeWon === true} odd={g.odds?.home ?? null} />
+      <TeamLine team={g.away} p={hit === null ? 1 - shown : null} strong={homeWon === null ? d.side === 'away' : !homeWon} score={started ? as : null} won={homeWon === false} odd={g.odds?.away ?? null} />
+      <TeamLine team={g.home} p={hit === null ? shown : null} strong={homeWon === null ? d.side === 'home' : homeWon} score={started ? hs : null} won={homeWon === true} odd={g.odds?.home ?? null} />
       {hit === null && (
         <div className="split" role="img" aria-label={`${g.away.name} ${pct(1 - shown)}, ${g.home.name} ${pct(shown)}`}>
           <span className={d.side === 'away' ? 'on' : ''} style={{ flexGrow: 1 - shown }} /><span className={d.side === 'home' ? 'on' : ''} style={{ flexGrow: shown }} />
         </div>
       )}
-      <Decision d={d} team={side(d.side)} tag={g.advice && (d.play ? (proven ? 'Igraj' : 'Igraj, papirno') : 'Bez uloga')} note={started ? undefined : g.advice?.reason} />
+      <Decision d={d} team={side(d.side)} tag={g.advice && (d.play ? (proven ? t('Bet', 'Igraj') : t('Bet, on paper', 'Igraj, papirno')) : t('No bet', 'Bez uloga'))} note={started || !g.advice ? undefined : fromEngine(adviceEn, g.advice.reason)} />
       {g.highlight && !started && past && past.n > 0 && (
-        <p className="small muted">Ovakvi izbori u simulaciji: {pct(past.pct, 1)} pogođeno od {int(past.n)}, povraćaj {signed(past.roi * 100)}%.</p>
+        <p className="small muted">{t(`Picks like this in simulation: ${pct(past.pct, 1)} correct out of ${int(past.n)}, return ${signed(past.roi * 100)}%.`, `Ovakvi izbori u simulaciji: ${pct(past.pct, 1)} pogođeno od ${int(past.n)}, povraćaj ${signed(past.roi * 100)}%.`)}</p>
       )}
       {!started && <Doubtful g={g} />}
       {!started && <Stake d={d} proven={proven} />}
-      {hit === false && g.postmortem && <p className="pm-short">Razlog: <strong>{g.postmortem.category.toLowerCase()}</strong></p>}
-      <button type="button" className="more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? 'Sakrij detalje' : 'Detalji'}</button>
+      {hit === false && g.postmortem && <p className="pm-short">{t('Reason', 'Razlog')}: <strong>{fromEngine(categoryEn, g.postmortem.category).toLowerCase()}</strong></p>}
+      <button type="button" className="more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? t('Hide details', 'Sakrij detalje') : t('Details', 'Detalji')}</button>
       {open && (
         <div id={id} className="details">
-          {hit === false && g.postmortem && <p>{g.postmortem.summary}</p>}
-          {started && g.advice && <p className="muted">{g.advice.reason}</p>}
+          {hit === false && g.postmortem && <p>{fromEngine(summaryEn, g.postmortem.summary)}</p>}
+          {started && g.advice && <p className="muted">{fromEngine(adviceEn, g.advice.reason)}</p>}
           <dl className="facts">
-            <div><dt>Favorit po analizi</dt><dd>{side(g.pick).abbr} {pct(g.confidence)}</dd></div>
-            <div><dt>Projekcija</dt><dd>{g.home.abbr} {num(projH, 0)} : {num(projA, 0)} {g.away.abbr}</dd></div>
-            <div><dt>Razlika domaćina</dt><dd>{signed(g.margin)}</dd></div>
-            <div><dt>Ukupno poena</dt><dd>{num(g.total, 0)}{g.odds?.total ? ` (granica ${num(g.odds.total, 1)})` : ''}</dd></div>
-            <div><dt>Prva prognoza</dt><dd>{side(g.initial.pick).abbr} {pct(Math.max(g.initial.p, 1 - g.initial.p))}</dd></div>
-            {g.odds && <div><dt>Kvote ({g.odds.provider})</dt><dd>{g.home.abbr} {odds(g.odds.home)}, {g.away.abbr} {odds(g.odds.away)}</dd></div>}
-            {g.odds?.homeOpen && <div><dt>Početne kvote</dt><dd>{g.home.abbr} {odds(g.odds.homeOpen)}, {g.away.abbr} {odds(g.odds.awayOpen)}</dd></div>}
-            {g.odds && <div><dt>Šansa po kvoti (ne utiče)</dt><dd>{g.home.abbr} {pct(g.odds.implied, 1)}</dd></div>}
+            <div><dt>{t('Favourite by analysis', 'Favorit po analizi')}</dt><dd>{side(g.pick).abbr} {pct(g.confidence)}</dd></div>
+            <div><dt>{t('Projection', 'Projekcija')}</dt><dd>{g.home.abbr} {num(projH, 0)} : {num(projA, 0)} {g.away.abbr}</dd></div>
+            <div><dt>{t('Home margin', 'Razlika domaćina')}</dt><dd>{signed(g.margin)}</dd></div>
+            <div><dt>{t('Total points', 'Ukupno poena')}</dt><dd>{num(g.total, 0)}{g.odds?.total ? ` (${t('line', 'granica')} ${num(g.odds.total, 1)})` : ''}</dd></div>
+            <div><dt>{t('First prediction', 'Prva prognoza')}</dt><dd>{side(g.initial.pick).abbr} {pct(Math.max(g.initial.p, 1 - g.initial.p))}</dd></div>
+            {g.odds && <div><dt>{t('Odds', 'Kvote')} ({g.odds.provider})</dt><dd>{g.home.abbr} {odds(g.odds.home)}, {g.away.abbr} {odds(g.odds.away)}</dd></div>}
+            {g.odds?.homeOpen && <div><dt>{t('Opening odds', 'Početne kvote')}</dt><dd>{g.home.abbr} {odds(g.odds.homeOpen)}, {g.away.abbr} {odds(g.odds.awayOpen)}</dd></div>}
+            {g.odds && <div><dt>{t('Chance from odds (not used)', 'Šansa po kvoti (ne utiče)')}</dt><dd>{g.home.abbr} {pct(g.odds.implied, 1)}</dd></div>}
             {g.clv !== null && <div><dt>CLV</dt><dd>{signed(g.clv * 100)}%</dd></div>}
           </dl>
-          {g.notes.length > 0 && <ul className="plain">{g.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-          <h4>Šta je odlučilo</h4>
-          <Diverging rows={g.factors.map((f) => ({ label: f.group, value: f.value }))} left={g.away.abbr} right={g.home.abbr} />
-          <h4>Sastavi</h4>
-          <Outs t={g.home} list={g.outHome} />
-          <Outs t={g.away} list={g.outAway} />
+          {g.notes.length > 0 && <ul className="plain">{g.notes.map((n) => <li key={n}>{fromEngine(noteEn, n)}</li>)}</ul>}
+          <h4>{t('What decided it', 'Šta je odlučilo')}</h4>
+          <Diverging rows={g.factors.map((f) => ({ label: fromEngine(groupEn, f.group), value: f.value }))} left={g.away.abbr} right={g.home.abbr} />
+          <h4>{t('Line-ups', 'Sastavi')}</h4>
+          <Outs team={g.home} list={g.outHome} />
+          <Outs team={g.away} list={g.outAway} />
           {g.events.length > 0 && (
             <>
-              <h4>Praćenje meča</h4>
-              <ol className="timeline">{g.events.map((e) => <li key={e.id}><time dateTime={e.ts}>{dayTime(e.ts)}</time><span>{e.text}</span></li>)}</ol>
+              <h4>{t('Game log', 'Praćenje meča')}</h4>
+              <ol className="timeline">{g.events.map((e) => <li key={e.id}><time dateTime={e.ts}>{dayTime(e.ts)}</time><span>{fromEngine(eventEn, e.text)}</span></li>)}</ol>
             </>
           )}
         </div>

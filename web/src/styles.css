@@ -27,6 +27,9 @@ button, select, input { font: inherit; color: inherit; }
 .nav a:hover, .gear:hover { background: var(--surface); }
 .nav a[aria-current], .gear[aria-current] { color: var(--accent); font-weight: 600; }
 .nav svg, .gear svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lang { display: inline-flex; flex: none; width: fit-content; border: 1px solid var(--ring); border-radius: 8px; padding: 2px; }
+.lang button { border: 0; background: none; min-width: 36px; min-height: 32px; padding: 0 8px; border-radius: 6px; cursor: pointer; color: var(--ink-2); font-size: 0.82rem; font-weight: 600; }
+.lang button[aria-pressed='true'] { background: var(--raised); color: var(--ink); }
 main { max-width: 1120px; margin: 0 auto; padding: 20px 20px 60px; }
 
 .banner { background: var(--accent-soft); padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; font-size: 0.95rem; }
@@ -259,4 +262,15 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; font-
   .fb-m-odd { grid-column: 1; grid-row: 2; }
   .fb-ticket li { grid-template-columns: minmax(0, 1fr) 6.5em; }
   .fb-ticket li > .preset { grid-column: 1 / -1; justify-self: start; }
+}
+
+/* Srednje širine: meni bez ikonica, da stane uz izbor jezika. */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .top { gap: 10px; padding-inline: 14px; }
+  .nav { gap: 0; }
+  .nav a { padding: 0 7px; font-size: 0.9rem; }
+  .nav svg { display: none; }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .brand { font-size: 0; gap: 0; }
 }

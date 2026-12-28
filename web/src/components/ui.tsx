@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { confidenceLabel, int, level, num, pct, signed } from '../format.ts';
+import { int, level, levelName, num, pct, signed } from '../format.ts';
 import type { Flat, RecordRow } from '../../../engine/src/types.ts';
+import { t } from '../i18n/index.ts';
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
@@ -26,11 +27,11 @@ export function Section({ title, hint, children }: { title: string; hint?: React
 function WorthIt({ f }: { f: Flat }) {
   const acc = f.hit / f.n, need = f.roi > -1 ? acc / (1 + f.roi) : 1 / f.odds;
   const few = f.n < 300;
-  const verdict = few ? (f.roi > 0 ? 'Trenutno u plusu, ali je uzorak premali za zaključak' : 'Trenutno u minusu, uzorak je mali') : f.roi > 0 ? 'U plusu' : 'Ne isplati se';
+  const verdict = few ? (f.roi > 0 ? t('In profit so far, but the sample is too small to conclude', 'Trenutno u plusu, ali je uzorak premali za zaključak') : t('At a loss so far, small sample', 'Trenutno u minusu, uzorak je mali')) : f.roi > 0 ? t('In profit', 'U plusu') : t('Not profitable', 'Ne isplati se');
   return (
     <p className="worth">
-      <span>Za nulu treba <strong>{pct(need, 1)}</strong> pogodaka</span>
-      <span>Povraćaj <strong>{signed(f.roi * 100)}%</strong></span>
+      <span>{t('Break-even at', 'Za nulu treba')} <strong>{pct(need, 1)}</strong> {t('correct', 'pogodaka')}</span>
+      <span>{t('Return', 'Povraćaj')} <strong>{signed(f.roi * 100)}%</strong></span>
       <span>{verdict} ({int(f.n)})</span>
     </p>
   );
@@ -41,10 +42,10 @@ export function RecordStrip({ r }: { r: RecordRow }) {
   return (
     <>
     <dl className="record">
-      <div><dt>Ukupno mečeva</dt><dd>{int(r.total)}</dd></div>
-      <div><dt>Pogođeni</dt><dd>{int(r.hit)}</dd></div>
-      <div><dt>Promašeni</dt><dd>{int(r.miss)}</dd></div>
-      <div><dt>Uspešnost</dt><dd>{r.total ? pct(r.pct, 1) : '–'}{r.flat && r.flat.n > 0 && <span className="avg-odd">prosečna kvota {num(r.flat.odds, 2)}</span>}</dd></div>
+      <div><dt>{t('Total', 'Ukupno mečeva')}</dt><dd>{int(r.total)}</dd></div>
+      <div><dt>{t('Hits', 'Pogođeni')}</dt><dd>{int(r.hit)}</dd></div>
+      <div><dt>{t('Misses', 'Promašeni')}</dt><dd>{int(r.miss)}</dd></div>
+      <div><dt>{t('Success rate', 'Uspešnost')}</dt><dd>{r.total ? pct(r.pct, 1) : '–'}{r.flat && r.flat.n > 0 && <span className="avg-odd">{t('average odds', 'prosečna kvota')} {num(r.flat.odds, 2)}</span>}</dd></div>
     </dl>
     {r.flat && r.flat.n > 0 && <WorthIt f={r.flat} />}
     </>
@@ -56,11 +57,11 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function Loading({ error }: { error: boolean }) {
-  return <Empty>{error ? 'Podaci trenutno nisu dostupni. Proverite da li servis radi i da li je adresa u podešavanjima tačna.' : 'Učitavam podatke…'}</Empty>;
+  return <Empty>{error ? t('Data is not available right now. Check that the server is running and that the address in settings is correct.', 'Podaci trenutno nisu dostupni. Proverite da li servis radi i da li je adresa u podešavanjima tačna.') : t('Loading data…', 'Učitavam podatke…')}</Empty>;
 }
 
 export function Verdict({ hit }: { hit: boolean }) {
-  return <span className={`verdict ${hit ? 'hit' : 'miss'}`}><span aria-hidden="true">{hit ? '✓' : '✕'}</span> {hit ? 'Pogodak' : 'Promašaj'}</span>;
+  return <span className={`verdict ${hit ? 'hit' : 'miss'}`}><span aria-hidden="true">{hit ? '✓' : '✕'}</span> {hit ? t('Hit', 'Pogodak') : t('Miss', 'Promašaj')}</span>;
 }
 
 /**
@@ -96,6 +97,6 @@ export function Explain({ children, tip }: { children: ReactNode; tip: ReactNode
 
 /** Status sigurnosti prognoze; tekst nosi značenje, boja samo pomaže. */
 export function Chip({ c }: { c: number }) {
-  return <span className={`chip chip-${level(c)}`}>{confidenceLabel(c)}</span>;
+  return <span className={`chip chip-${level(c)}`}>{levelName(level(c))}</span>;
 }
 

@@ -5,6 +5,7 @@ import { fitLeague, lambdas, scoreMatrix } from '../src/football/model.ts';
 import { londonToUtc, type Match } from '../src/football/source.ts';
 import { findLive, parseLive } from '../src/football/live.ts';
 import { explainMarket } from '../../web/src/features/football/markets.ts';
+import { setLang } from '../../web/src/i18n/index.ts';
 
 const close = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 
@@ -68,6 +69,10 @@ test('uparivanje sa ESPN-om traži oba tima i isto vreme', () => {
 });
 
 test('svaka igra ima objašnjenje', () => {
+  for (const m of MARKETS) assert.ok(explainMarket(m.id), m.id);
+  assert.equal(explainMarket('G 0-1'), "Wins if the away team scores at most 1 goal. Only the away team's goals count, not the whole match.");
+  assert.equal(explainMarket('1X&2-6'), 'Wins if the home team does not lose (win or draw) and the match has 2 to 6 goals.');
+  setLang('sr');
   for (const m of MARKETS) assert.ok(explainMarket(m.id), m.id);
   assert.equal(explainMarket('G 0-1'), 'Prolazi ako gost da najviše 1 gol. Gledaju se samo golovi gosta, ne ceo meč.');
   assert.equal(explainMarket('UG 2'), 'Prolazi ako na meču ukupno padne tačno 2 gola.');

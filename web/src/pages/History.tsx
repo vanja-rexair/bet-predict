@@ -4,6 +4,7 @@ import { flat } from '../../../engine/src/market.ts';
 import { useData } from '../api.ts';
 import { Empty, Loading, RecordStrip, Segmented } from '../components/ui.tsx';
 import { HistoryTable } from '../components/HistoryTable.tsx';
+import { t } from '../i18n/index.ts';
 
 type Src = 'all' | 'live' | 'test';
 type Res = 'all' | 'hit' | 'miss';
@@ -23,17 +24,17 @@ export function History() {
   return (
     <>
       <div className="filters">
-        <Segmented label="Izvor" value={src} onChange={setSrc} options={[['all', 'Sve'], ['live', 'Uživo'], ['test', 'Simulacija']]} />
-        <Segmented label="Ishod" value={res} onChange={setRes} options={[['all', 'Svi'], ['hit', 'Pogođeni'], ['miss', 'Promašeni']]} />
-        <label className="field">Najmanja sigurnost
+        <Segmented label={t('Source', 'Izvor')} value={src} onChange={setSrc} options={[['all', t('All', 'Sve')], ['live', t('Live', 'Uživo')], ['test', t('Simulation', 'Simulacija')]]} />
+        <Segmented label={t('Result', 'Ishod')} value={res} onChange={setRes} options={[['all', t('All', 'Svi')], ['hit', t('Hits', 'Pogođeni')], ['miss', t('Misses', 'Promašeni')]]} />
+        <label className="field">{t('Minimum confidence', 'Najmanja sigurnost')}
           <select value={min} onChange={(e) => setMin(Number(e.target.value))}>{[50, 55, 60, 65, 70, 75, 80, 85, 90].map((v) => <option key={v} value={v}>{v}%</option>)}</select>
         </label>
-        <label className="field">Tim
-          <select value={team} onChange={(e) => setTeam(e.target.value)}><option value="">Svi</option>{teams.map((t) => <option key={t}>{t}</option>)}</select>
+        <label className="field">{t('Team', 'Tim')}
+          <select value={team} onChange={(e) => setTeam(e.target.value)}><option value="">{t('All', 'Svi')}</option>{teams.map((x) => <option key={x}>{x}</option>)}</select>
         </label>
       </div>
       <RecordStrip r={{ flat: flat(base), label: '', total: base.length, hit, miss: base.length - hit, pct: base.length ? hit / base.length : 0, market: null, logLoss: 0, brier: 0 }} />
-      {!rows.length ? <Empty>Nema mečeva za izabrane filtere.</Empty> : <HistoryTable key={`${src}${res}${min}${team}`} rows={rows} />}
+      {!rows.length ? <Empty>{t('No games match the selected filters.', 'Nema mečeva za izabrane filtere.')}</Empty> : <HistoryTable key={`${src}${res}${min}${team}`} rows={rows} />}
     </>
   );
 }

@@ -30,6 +30,7 @@ The app follows every match, gives win probabilities, records what changes befor
 - **Full track record:** matches played, hits, misses, success rate and return, with live results kept apart from simulation.
 - **Mistake analysis:** every missed NBA prediction gets an explanation.
 - **Ticket builder:** combined probability and fair odds for football picks.
+- **English and Serbian** interface, with English as the default.
 - **Web and Android** from the same codebase.
 
 Bookmaker odds never influence a prediction. They are used only for display, comparison, stake suggestions and paper bets.

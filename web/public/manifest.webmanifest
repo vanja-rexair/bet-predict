@@ -1,7 +1,7 @@
 {
-  "name": "NBA predikcije",
-  "short_name": "NBA predikcije",
-  "lang": "sr-Latn",
+  "name": "NBA and football predictions",
+  "short_name": "Predictions",
+  "lang": "en",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0d0d0d",

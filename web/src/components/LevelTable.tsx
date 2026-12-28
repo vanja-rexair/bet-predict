@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { LevelStat } from '../../../engine/src/types.ts';
-import { int, num, pct, signed } from '../format.ts';
-import { breakEven, combine, LEVELS, roi, type LevelKey, type LevelRow } from '../levels.ts';
+import { int, levelName, num, pct, signed } from '../format.ts';
+import { breakEven, combine, LEVELS, levelRange, roi, type LevelKey, type LevelRow } from '../levels.ts';
+import { t } from '../i18n/index.ts';
 
 const STORE = 'bp.levels';
 const ALL = LEVELS.map((l) => l.key);
@@ -27,11 +28,11 @@ export function useLevelPick() {
   return { pick, toggle, setAll: (keys: readonly LevelKey[]) => save(new Set(keys)) };
 }
 
-const PRESETS: [string, LevelKey[]][] = [
-  ['Svi', ['low', 'mid', 'sure', 'top']],
-  ['Bez neizvesnih', ['mid', 'sure', 'top']],
-  ['Sigurno i više', ['sure', 'top']],
-  ['Samo veoma sigurno', ['top']],
+const PRESETS: [[en: string, sr: string], LevelKey[]][] = [
+  [['All', 'Svi'], ['low', 'mid', 'sure', 'top']],
+  [['No uncertain', 'Bez neizvesnih'], ['mid', 'sure', 'top']],
+  [['Safe and above', 'Sigurno i više'], ['sure', 'top']],
+  [['Very safe only', 'Samo veoma sigurno'], ['top']],
 ];
 
 function Cells({ s }: { s: LevelStat }) {
@@ -56,20 +57,20 @@ export function LevelTable({ rows, pick, onToggle, onPreset }: {
   const same = (keys: LevelKey[]) => keys.length === pick.size && keys.every((k) => pick.has(k));
   return (
     <div className="levels">
-      <div className="presets" role="group" aria-label="Brz izbor nivoa">
+      <div className="presets" role="group" aria-label={t('Quick level selection', 'Brz izbor nivoa')}>
         {PRESETS.map(([label, keys]) => (
-          <button key={label} type="button" className="preset" aria-pressed={same(keys)} onClick={() => onPreset(keys)}>{label}</button>
+          <button key={label[0]} type="button" className="preset" aria-pressed={same(keys)} onClick={() => onPreset(keys)}>{t(...label)}</button>
         ))}
       </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Sigurnost</th><th className="r">Odigrani</th><th className="r">Pogođeni</th><th className="r">Izgubljeni</th><th className="r">Uspešnost</th><th className="r">Odnos</th><th className="r">Povraćaj</th></tr></thead>
+          <thead><tr><th>{t('Confidence', 'Sigurnost')}</th><th className="r">{t('Played', 'Odigrani')}</th><th className="r">{t('Hits', 'Pogođeni')}</th><th className="r">{t('Misses', 'Izgubljeni')}</th><th className="r">{t('Success rate', 'Uspešnost')}</th><th className="r">{t('Ratio', 'Odnos')}</th><th className="r">{t('Return', 'Povraćaj')}</th></tr></thead>
           <tbody>{rows.map((row) => (
             <tr key={row.key} className={pick.has(row.key) ? undefined : 'off'}>
               <th scope="row">
                 <label className="level-pick">
                   <input type="checkbox" checked={pick.has(row.key)} onChange={() => onToggle(row.key)} />
-                  <span className={`chip chip-${row.key}`}>{row.label}</span> <span className="muted">{row.range}</span>
+                  <span className={`chip chip-${row.key}`}>{levelName(row.key)}</span> <span className="muted">{levelRange(row.key)}</span>
                 </label>
               </th>
               <Cells s={row} />
@@ -77,16 +78,19 @@ export function LevelTable({ rows, pick, onToggle, onPreset }: {
           ))}</tbody>
           <tfoot>
             <tr>
-              <th scope="row">Izabrano</th>
-              {chosen.length ? <Cells s={sum} /> : <td className="r muted" colSpan={6}>Izaberi bar jedan nivo</td>}
+              <th scope="row">{t('Selected', 'Izabrano')}</th>
+              {chosen.length ? <Cells s={sum} /> : <td className="r muted" colSpan={6}>{t('Select at least one level', 'Izaberi bar jedan nivo')}</td>}
             </tr>
           </tfoot>
         </table>
       </div>
       <p className="hint">
         {noOdds
-          ? 'Povraćaj za ovaj period stiže posle sledećeg treniranja modela.'
-          : <>Povraćaj: isti ulog na svaki izabrani meč sa kvotom ({int(sum.bets)}), po završnoj kvoti.{need !== null && chosen.length ? <> Za nulu je potrebno oko <strong>{pct(need, 1)}</strong> pogodaka{r !== null ? (r > 0 ? ', izbor je u plusu.' : ', izbor je u minusu.') : '.'}</> : null}</>}
+          ? t('The return for this period arrives after the next model training.', 'Povraćaj za ovaj period stiže posle sledećeg treniranja modela.')
+          : <>
+              {t(`Return: the same stake on every selected game with odds (${int(sum.bets)}), at closing odds.`, `Povraćaj: isti ulog na svaki izabrani meč sa kvotom (${int(sum.bets)}), po završnoj kvoti.`)}
+              {need !== null && chosen.length ? <> {t('Breaking even takes about', 'Za nulu je potrebno oko')} <strong>{pct(need, 1)}</strong> {t('correct', 'pogodaka')}{r !== null ? (r > 0 ? t(', this selection is in profit.', ', izbor je u plusu.') : t(', this selection is at a loss.', ', izbor je u minusu.')) : '.'}</> : null}
+            </>}
       </p>
     </div>
   );

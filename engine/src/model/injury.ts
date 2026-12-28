@@ -1,6 +1,6 @@
 /** Kratak razlog povrede na srpskom, sastavljen iz ESPN polja (deo tela, strana, dijagnoza). */
 type Gender = 'm' | 'f' | 'n';
-const BODY: Record<string, [string, Gender]> = {
+export const BODY: Record<string, [string, Gender]> = {
   knee: ['kolena', 'n'], hamstring: ['zadnje lože', 'f'], foot: ['stopala', 'n'], ankle: ['skočnog zgloba', 'm'], hip: ['kuka', 'm'], shoulder: ['ramena', 'n'],
   calf: ['lista', 'm'], back: ['leđa', 'n'], groin: ['prepone', 'f'], heel: ['pete', 'f'], achilles: ['Ahilove tetive', 'f'], toe: ['nožnog prsta', 'm'], hand: ['šake', 'f'],
   'lower leg': ['potkolenice', 'f'], oblique: ['kosog trbušnog mišića', 'm'], quadriceps: ['kvadricepsa', 'm'], abdomen: ['stomaka', 'm'], leg: ['noge', 'f'], thigh: ['butine', 'f'],
@@ -12,7 +12,7 @@ const BODY: Record<string, [string, Gender]> = {
   patella: ['čašice kolena', 'f'], 'patellar tendon': ['patelarne tetive', 'f'], meniscus: ['meniskusa', 'm'], 'lumbar disc': ['lumbalnog diska', 'm'], 'rotator cuff': ['rotatorne manžetne', 'f'],
   'medial ankle': ['unutrašnje strane skočnog zgloba', 'f'], 'hip external rotator': ['spoljnog rotatora kuka', 'm'], 'big toe': ['palca stopala', 'm'], tibia: ['golenjače', 'f'], fibula: ['lišnjače', 'f'],
 };
-const WHOLE: Record<string, string> = {
+export const WHOLE: Record<string, string> = {
   illness: 'bolest', gastrointestinal: 'stomačne tegobe', 'gastrointestinal illness': 'stomačne tegobe', concussion: 'potres mozga', undisclosed: 'razlog nije objavljen', personal: 'lični razlozi', rest: 'odmor', suspension: 'suspenzija',
   'not injury related': 'nije povreda', conditioning: 'vraćanje u formu', 'load management': 'odmor zbog opterećenja',
 };
@@ -22,7 +22,7 @@ export function detailSr(d: string): string {
   const parts = d.split('/').map((p) => p.trim().toLowerCase()).filter((p) => p && p !== 'injury' && p !== 'not specified');
   return [...new Set(parts.map((p) => DETAIL[p] ?? p))].join(', ');
 }
-const DETAIL: Record<string, string> = {
+export const DETAIL: Record<string, string> = {
   surgery: 'operacija', strain: 'istegnuće', soreness: 'bol', sprain: 'uganuće', inflammation: 'upala', fracture: 'prelom', bruise: 'nagnječenje', contusion: 'nagnječenje',
   'plantar fasciitis': 'upala stopalne fascije', spasms: 'grčevi', dislocated: 'iščašenje', dislocation: 'iščašenje', 'pinched nerve': 'uklješten nerv',
   tendinitis: 'upala tetive', tendinopathy: 'problem sa tetivom', tightness: 'zategnutost', swelling: 'otok', 'stress fracture': 'stres prelom', laceration: 'posekotina',

@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { int, pct } from '../format.ts';
+import { t } from '../i18n/index.ts';
 
 interface Tip { x: number; y: number; title: string; lines: string[] }
 function Tooltip({ tip, w }: { tip: Tip | null; w: number }) {
@@ -23,21 +24,21 @@ export function BucketChart({ rows }: { rows: { label: string; n: number; hit: n
   const show = (i: number) => {
     const r = rows[i];
     setOn(i);
-    setTip({ x: PL + bw * (i + 0.5), y: 0, title: `${pct(r.pct, 1)} pogođeno`, lines: [`Sigurnost ${r.label}`, `Očekivano ${pct(r.expected, 1)}`, `${int(r.hit)} od ${int(r.n)} mečeva`] });
+    setTip({ x: PL + bw * (i + 0.5), y: 0, title: `${pct(r.pct, 1)} ${t('correct', 'pogođeno')}`, lines: [`${t('Confidence', 'Sigurnost')} ${r.label}`, `${t('Expected', 'Očekivano')} ${pct(r.expected, 1)}`, t(`${int(r.hit)} of ${int(r.n)} games`, `${int(r.hit)} od ${int(r.n)} mečeva`)] });
   };
   const hide = () => { setTip(null); setOn(-1); };
   return (
     <div className="chart">
-      <div className="legend"><span><i className="key bar" />Stvarno pogođeno</span><span><i className="key tick" />Očekivano po modelu</span></div>
+      <div className="legend"><span><i className="key bar" />{t('Actually correct', 'Stvarno pogođeno')}</span><span><i className="key tick" />{t('Expected by the model', 'Očekivano po modelu')}</span></div>
       <div className="plot">
-        <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Uspešnost po nivou sigurnosti">
+        <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={t('Success rate by confidence level', 'Uspešnost po nivou sigurnosti')}>
           {[0, 0.25, 0.5, 0.75, 1].map((v) => (
             <g key={v}><line x1={PL} x2={W - PR} y1={y(v)} y2={y(v)} className={v === 0 ? 'axis' : 'grid'} /><text x={PL - 8} y={y(v) + 4} textAnchor="end">{pct(v)}</text></g>
           ))}
           {rows.map((r, i) => {
             const x = PL + bw * (i + 0.5), bar = Math.min(24, bw - 8), top = y(r.pct), b = y(0);
             return (
-              <g key={r.label} tabIndex={0} role="img" aria-label={`Sigurnost ${r.label}: pogođeno ${pct(r.pct, 1)}, očekivano ${pct(r.expected, 1)}, ${r.n} mečeva`}
+              <g key={r.label} tabIndex={0} role="img" aria-label={t(`Confidence ${r.label}: ${pct(r.pct, 1)} correct, ${pct(r.expected, 1)} expected, ${r.n} games`, `Sigurnost ${r.label}: pogođeno ${pct(r.pct, 1)}, očekivano ${pct(r.expected, 1)}, ${r.n} mečeva`)}
                 onPointerEnter={() => show(i)} onPointerLeave={hide} onFocus={() => show(i)} onBlur={hide}>
                 <rect x={PL + bw * i} y={PT} width={bw} height={H - PT - PB} fill="transparent" />
                 <path className={on === i ? 'bar on' : 'bar'} d={`M${x - bar / 2},${b}V${top + 4}q0,-4 4,-4h${bar - 8}q4,0 4,4V${b}z`} />
@@ -66,7 +67,7 @@ export function CalibrationChart({ rows }: { rows: { p: number; actual: number; 
   return (
     <div className="chart square">
       <div className="plot">
-        <svg viewBox={`0 0 ${S} ${S}`} tabIndex={0} role="img" aria-label="Kalibracija modela: predviđena i stvarna učestalost pobeda domaćina" onKeyDown={key} onBlur={() => setOn(-1)} onPointerLeave={() => setOn(-1)}
+        <svg viewBox={`0 0 ${S} ${S}`} tabIndex={0} role="img" aria-label={t('Model calibration: predicted and actual home win frequency', 'Kalibracija modela: predviđena i stvarna učestalost pobeda domaćina')} onKeyDown={key} onBlur={() => setOn(-1)} onPointerLeave={() => setOn(-1)}
           onPointerMove={(e) => {
             const b = e.currentTarget.getBoundingClientRect();
             const px = ((e.clientX - b.left) / b.width) * S;
@@ -85,9 +86,9 @@ export function CalibrationChart({ rows }: { rows: { p: number; actual: number; 
           {r && <line x1={x(r.p)} x2={x(r.p)} y1={y(0)} y2={y(1)} className="cross" />}
           <polyline className="line" points={rows.map((q) => `${x(q.p)},${y(q.actual)}`).join(' ')} />
           {rows.map((q, i) => <circle key={q.p} className="dot" cx={x(q.p)} cy={y(q.actual)} r={i === on ? 6 : 4.5} />)}
-          <text x={x(0.5)} y={S - 4} textAnchor="middle">Predviđena šansa domaćina</text>
+          <text x={x(0.5)} y={S - 4} textAnchor="middle">{t('Predicted home chance', 'Predviđena šansa domaćina')}</text>
         </svg>
-        <Tooltip w={S} tip={r ? { x: x(r.p), y: 8, title: `${pct(r.actual, 1)} stvarno`, lines: [`Predviđeno ${pct(r.p, 1)}`, `${int(r.n)} mečeva`] } : null} />
+        <Tooltip w={S} tip={r ? { x: x(r.p), y: 8, title: `${pct(r.actual, 1)} ${t('actual', 'stvarno')}`, lines: [`${t('Predicted', 'Predviđeno')} ${pct(r.p, 1)}`, t(`${int(r.n)} games`, `${int(r.n)} mečeva`)] } : null} />
       </div>
     </div>
   );
@@ -118,7 +119,7 @@ export function Diverging({ rows, left, right }: { rows: { label: string; value:
       {rows.map((r) => (
         <div key={r.label} className="diverging-row">
           <span>{r.label}</span>
-          <span className="diverging-track" role="img" aria-label={`${r.label}: u korist ${r.value >= 0 ? right : left}`}>
+          <span className="diverging-track" role="img" aria-label={`${r.label}: ${t('in favour of', 'u korist')} ${r.value >= 0 ? right : left}`}>
             <span className={r.value >= 0 ? 'pos' : 'neg'} style={{ width: `${(Math.abs(r.value) / max) * 50}%`, [r.value >= 0 ? 'left' : 'right']: '50%' }} />
           </span>
         </div>

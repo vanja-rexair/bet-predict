@@ -1,13 +1,15 @@
 import type { LevelStat, Stats } from '../../engine/src/types.ts';
+import { t } from './i18n/index.ts';
 
 /** Nivoi sigurnosti, isti kao na karticama. */
 export const LEVELS = [
-  { key: 'low', label: 'Neizvesno', range: '50–60%', lo: 0.5, hi: 0.6 },
-  { key: 'mid', label: 'Umereno', range: '60–70%', lo: 0.6, hi: 0.7 },
-  { key: 'sure', label: 'Sigurno', range: '70–80%', lo: 0.7, hi: 0.8 },
-  { key: 'top', label: 'Veoma sigurno', range: '80% i više', lo: 0.8, hi: 1.01 },
+  { key: 'low', lo: 0.5, hi: 0.6 },
+  { key: 'mid', lo: 0.6, hi: 0.7 },
+  { key: 'sure', lo: 0.7, hi: 0.8 },
+  { key: 'top', lo: 0.8, hi: 1.01 },
 ] as const;
 export type LevelKey = (typeof LEVELS)[number]['key'];
+export const levelRange = (k: LevelKey): string => ({ low: '50–60%', mid: '60–70%', sure: '70–80%', top: t('80% and over', '80% i više') })[k];
 export type LevelRow = (typeof LEVELS)[number] & LevelStat;
 
 const empty = (): LevelStat => ({ n: 0, hit: 0, bets: 0, betHit: 0, oddsSum: 0, wonOdds: 0 });
