@@ -1,14 +1,22 @@
 import { inverseSum } from '../../../../engine/src/football/arbitrage.ts';
 
 /**
- * Kvote srpskih kladionica. Ove četiri koriste istu platformu: isti oblik odgovora, iste šifre igara i
- * isti Betradar broj meča, pa se mečevi uparuju bez poređenja imena. Izvor je nezvaničan.
+ * Kvote srpskih kladionica iz nezvaničnih izvora. Sve šalju isti Betradar broj meča, pa se mečevi
+ * uparuju bez poređenja imena. MaxBet, Soccerbet, Merkur i BetOle koriste istu platformu.
  */
-export const BOOKS = [
-  { name: 'MaxBet', url: 'https://www.maxbet.rs/restapi/offer/sr/sport/S/mob?annex=3&locale=sr' },
-  { name: 'Soccerbet', url: 'https://www.soccerbet.rs/restapi/offer/sr/sport/S/mob?annex=0&locale=sr' },
-  { name: 'Merkur', url: 'https://www.merkurxtip.rs/restapi/offer/sr/sport/S/mob?annex=0&locale=sr' },
-  { name: 'BetOle', url: 'https://www.betole.com/restapi/offer/sr/sport/S/mob?annex=0&locale=sr' },
+export interface Book { name: string; url: (now: number) => string; headers?: Record<string, string>; parse: (json: unknown) => BookMatch[] }
+const platform = (name: string, host: string, annex: number): Book =>
+  ({ name, url: () => `https://${host}/restapi/offer/sr/sport/S/mob?annex=${annex}&locale=sr`, parse: parsePlatform });
+/** Admiral prima i šalje vreme u UTC-u, ali bez oznake zone. */
+const admiralTime = (ms: number) => new Date(ms).toISOString().slice(0, -1);
+export const BOOKS: Book[] = [
+  platform('MaxBet', 'www.maxbet.rs', 3), platform('Soccerbet', 'www.soccerbet.rs', 0),
+  platform('Merkur', 'www.merkurxtip.rs', 0), platform('BetOle', 'www.betole.com', 0),
+  {
+    // Bez broja poslovnice (138 je sajt) server vraća praznu listu umesto greške.
+    name: 'Admiral', parse: parseAdmiral, headers: { officeid: '138' },
+    url: (now) => `https://srboffer.admiralbet.rs/api/offer/getWebEventsSelections?pageId=35&sportId=1&isLive=false&dateFrom=${admiralTime(now)}&dateTo=${admiralTime(now + 14 * 86_400_000)}&eventMappingTypes=1&eventMappingTypes=2`,
+  },
 ];
 
 /** Igre čiji ishodi zajedno pokrivaju svaki rezultat; brojevi su šifre platforme. */
@@ -33,7 +41,7 @@ interface RawMatch {
   odds?: Record<string, number>; betMap?: Record<string, { NULL?: { ov: number; s: string } }>;
 }
 
-export function parseBook(json: unknown): BookMatch[] {
+export function parsePlatform(json: unknown): BookMatch[] {
   const list = (json as { esMatches?: RawMatch[] } | null)?.esMatches;
   if (!Array.isArray(list)) throw new Error('nepoznat oblik ponude');
   const out: BookMatch[] = [];
@@ -46,6 +54,30 @@ export function parseBook(json: unknown): BookMatch[] {
       if (typeof v === 'number' && v > 1) odds.set(c, v);
     }
     out.push({ br: m.brMatchId, start: m.kickOffTime, home: m.home, away: m.away, league: m.leagueName ?? '', odds });
+  }
+  return out;
+}
+
+interface AdmiralEvent {
+  betRadarEventId?: number | null; eventTypeId: number; dateTime: string; name: string; competitionName?: string; isPlayable: boolean;
+  bets: { sbv: string | null; isPlayable: boolean; betOutcomes: { betTypeOutcomeId: number; odd: number; isPlayable: boolean }[] }[];
+}
+/** Admiralove šifre ishoda (uz granicu golova) prevedene u šifre platforme; duplu šansu i NG ne šalje u ovoj listi. */
+const ADMIRAL: Record<string, number> = { '424': 1, '425': 2, '426': 3, '429|1.5': 21, '430|1.5': 242, '429|2.5': 22, '430|2.5': 24, '429|3.5': 219, '430|3.5': 25, '4996': 272 };
+
+export function parseAdmiral(json: unknown): BookMatch[] {
+  if (!Array.isArray(json)) throw new Error('nepoznat oblik ponude');
+  const out: BookMatch[] = [];
+  for (const e of json as AdmiralEvent[]) {
+    // Tip 1 je meč; ostalo su specijali za celo kolo.
+    if (!e.betRadarEventId || e.eventTypeId !== 1 || !e.isPlayable) continue;
+    const odds = new Map<number, number>();
+    for (const b of e.bets) for (const o of b.betOutcomes) {
+      const code = ADMIRAL[b.sbv ? `${o.betTypeOutcomeId}|${b.sbv}` : o.betTypeOutcomeId];
+      if (code && b.isPlayable && o.isPlayable && o.odd > 1) odds.set(code, o.odd);
+    }
+    const [home, away = ''] = e.name.split(' - ');
+    out.push({ br: e.betRadarEventId, start: Date.parse(e.dateTime + 'Z'), home, away, league: e.competitionName ?? '', odds });
   }
   return out;
 }

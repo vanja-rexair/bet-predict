@@ -30,7 +30,7 @@ The app follows every match, gives win probabilities, records what changes befor
 - **Full track record:** matches played, hits, misses, success rate and return, with live results kept apart from simulation.
 - **Mistake analysis:** every missed NBA prediction gets an explanation.
 - **Betting simulation:** virtual money, your own bookmaker's odds and a history of the last 50 football tickets.
-- **Arbitrage:** a stake calculator and live odds from four Serbian bookmakers (MaxBet, Soccerbet, Merkur, BetOle), closest matches first.
+- **Arbitrage:** a stake calculator and live odds from five Serbian bookmakers (MaxBet, Soccerbet, Merkur, BetOle, Admiral), closest matches first.
 - **Ticket builder:** combined probability and fair odds for football picks.
 - **English and Serbian** interface, with English as the default.
 - **Web and Android** from the same codebase.

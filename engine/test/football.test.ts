@@ -7,7 +7,7 @@ import { findLive, parseLive } from '../src/football/live.ts';
 import { inverseSum, needed, split } from '../src/football/arbitrage.ts';
 import { awaitsResult, gradeResults, type Gradable } from '../src/football/results.ts';
 import { KEEP, good, grade, noTotals, profit, total, trim, type PlayedTicket } from '../../web/src/features/football/played.ts';
-import { findOffers, parseBook } from '../../web/src/features/football/serbian.ts';
+import { findOffers, parseAdmiral, parsePlatform } from '../../web/src/features/football/serbian.ts';
 import { explainMarket } from '../../web/src/features/football/markets.ts';
 import { setLang } from '../../web/src/i18n/index.ts';
 
@@ -184,8 +184,8 @@ test('arbitraža: podela uloga donosi zaradu u svakom ishodu', () => {
 
 test('srpske kladionice: najbolja kvota po ishodu, bez zaključanih kvota i neuparenih mečeva', () => {
   const start = 2_000, base = { brMatchId: 7, kickOffTime: start, home: 'Hull', away: 'Leeds', leagueName: 'Engleska 1' };
-  const a = parseBook({ esMatches: [{ ...base, odds: { 1: 2.5, 2: 3.3, 3: 2.9, 22: 2.1, 24: 1.7 } }, { ...base, brMatchId: null, odds: { 1: 9 } }, { ...base, brMatchId: 8, odds: { 1: 9, 2: 9, 3: 9 } }] });
-  const b = parseBook({ esMatches: [{ ...base, betMap: { 1: { NULL: { ov: 9, s: 'L' } }, 3: { NULL: { ov: 2.8, s: 'U' } }, 22: { NULL: { ov: 1.7, s: 'U' } }, 24: { NULL: { ov: 2.1, s: 'U' } } } }] });
+  const a = parsePlatform({ esMatches: [{ ...base, odds: { 1: 2.5, 2: 3.3, 3: 2.9, 22: 2.1, 24: 1.7 } }, { ...base, brMatchId: null, odds: { 1: 9 } }, { ...base, brMatchId: 8, odds: { 1: 9, 2: 9, 3: 9 } }] });
+  const b = parsePlatform({ esMatches: [{ ...base, betMap: { 1: { NULL: { ov: 9, s: 'L' } }, 3: { NULL: { ov: 2.8, s: 'U' } }, 22: { NULL: { ov: 1.7, s: 'U' } }, 24: { NULL: { ov: 2.1, s: 'U' } } } }] });
   const books = [{ name: 'A', matches: a }, { name: 'B', matches: b }], got = findOffers(books, 1_000);
   assert.equal(got.length, 1);
   assert.deepEqual(got[0].best, [{ label: '0-2', odds: 2.1, book: 'A' }, { label: '3+', odds: 2.1, book: 'B' }]);
@@ -193,5 +193,18 @@ test('srpske kladionice: najbolja kvota po ishodu, bez zaključanih kvota i neup
   assert.equal(findOffers(books, start).length, 0);
   // Isti broj meča, a drugo vreme početka: ne upoređuje se.
   assert.equal(findOffers([books[0], { name: 'B', matches: b.map((m) => ({ ...m, start: start + 2 * 3_600_000 })) }], 1_000).length, 0);
-  assert.throws(() => parseBook({ error: 1 }));
+  assert.throws(() => parsePlatform({ error: 1 }));
+});
+
+test('Admiral: iste šifre igara kao ostale, vreme je UTC, a specijali se preskaču', () => {
+  const o = (betTypeOutcomeId: number, odd: number, isPlayable = true) => ({ betTypeOutcomeId, odd, isPlayable });
+  const e = { betRadarEventId: 7, eventTypeId: 1, dateTime: '2026-12-29T19:30:00', name: 'Hull - Leeds', competitionName: 'Engleska 1', isPlayable: true, bets: [
+    { sbv: null, isPlayable: true, betOutcomes: [o(424, 4.6), o(425, 3.5, false), o(426, 1.85)] },
+    { sbv: '2.5', isPlayable: true, betOutcomes: [o(429, 1.75), o(430, 2.05)] },
+    { sbv: '4.5', isPlayable: true, betOutcomes: [o(430, 6)] },
+    { sbv: '1.5', isPlayable: false, betOutcomes: [o(429, 3.3)] }] };
+  const [m, ...rest] = parseAdmiral([e, { ...e, betRadarEventId: 8, eventTypeId: 2 }, { ...e, betRadarEventId: null }]);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([m.br, m.home, m.away, new Date(m.start).toISOString()], [7, 'Hull', 'Leeds', '2026-12-29T19:30:00.000Z']);
+  assert.deepEqual([...m.odds], [[1, 4.6], [3, 1.85], [22, 1.75], [24, 2.05]]);
 });

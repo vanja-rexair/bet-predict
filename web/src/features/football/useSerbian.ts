@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BOOKS, findOffers, parseBook, type Offer } from './serbian.ts';
+import { BOOKS, findOffers, type Offer } from './serbian.ts';
 
 export interface SerbianOdds { offers: Offer[]; at: string; /** Kladionice čija ponuda nije stigla. */ failed: string[] }
 
@@ -14,9 +14,12 @@ export function useSerbian() {
     setBusy(true);
     const got = await Promise.all(BOOKS.map(async (b) => {
       try {
-        const r = await fetch(b.url, { cache: 'no-store', signal: AbortSignal.any([c.signal, AbortSignal.timeout(30_000)]) });
+        const r = await fetch(b.url(Date.now()), { cache: 'no-store', headers: b.headers, signal: AbortSignal.any([c.signal, AbortSignal.timeout(30_000)]) });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return { name: b.name, matches: parseBook(await r.json()) };
+        const matches = b.parse(await r.json());
+        // Kladionica uvek ima bar neki meč, pa prazna ponuda znači da izvor ne radi.
+        if (!matches.length) throw new Error('prazna ponuda');
+        return { name: b.name, matches };
       } catch { return { name: b.name, matches: null }; }
     }));
     if (c.signal.aborted) return;
