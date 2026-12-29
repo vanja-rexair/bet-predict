@@ -26,7 +26,7 @@ export const liveUrl = (day: string) => `https://site.api.espn.com/apis/site/v2/
 
 export function parseLive(json: unknown): LiveGame[] {
   const out: LiveGame[] = [];
-  for (const e of (json as { events?: EspnEvent[] }).events ?? []) {
+  for (const e of (json as { events?: EspnEvent[] } | null)?.events ?? []) {
     const c = e.competitions[0];
     const h = c?.competitors.find((t) => t.homeAway === 'home'), a = c?.competitors.find((t) => t.homeAway === 'away');
     if (!h || !a) continue;

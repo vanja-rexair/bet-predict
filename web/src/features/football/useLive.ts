@@ -3,11 +3,13 @@ import type { FbMatch } from '../../../../engine/src/football/types.ts';
 import { espnDay, findLive, liveUrl, parseLive, type LiveGame } from '../../../../engine/src/football/live.ts';
 import { settle } from '../../../../engine/src/football/markets.ts';
 
+interface Tracked { id: string; start: string; home: string; away: string; result?: FbMatch['result'] }
+
 /**
  * Rezultati uživo za mečeve koji su počeli, a zvaničan rezultat još nije stigao.
  * Pregledač ih uzima direktno sa ESPN-a, pa ne zavise od rasporeda provera na GitHub-u.
  */
-export function useLive(matches: FbMatch[]) {
+export function useLive(matches: Tracked[]) {
   const [games, setGames] = useState<LiveGame[]>([]);
   const [error, setError] = useState(false);
   const ctl = useRef<AbortController | null>(null);

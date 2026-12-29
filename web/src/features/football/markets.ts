@@ -11,6 +11,11 @@ export function marketName(m: FbMarketInfo | undefined, id: string): string {
   if (m.group === 'Kombinacije' || m.group === 'Gol u oba poluvremena') return marketLabel(m);
   return `${groupName(m.group)}${t(m.group === 'Oba tima daju gol' ? ':' : '', '')} ${marketLabel(m)}`;
 }
+/** Kvota iz polja za unos, sa zarezom ili tačkom; null ako nije veća od 1. */
+export function parseOdds(v: string): number | null {
+  const x = Number(v.trim().replace(',', '.'));
+  return Number.isFinite(x) && x > 1 ? x : null;
+}
 export const fairOdds = (p: number) => (p > 0 ? 1 / p : 0);
 
 interface Words { outcome: Record<string, string>; where: Record<string, string>; goals: (lo: number, hi: number | null, plus: boolean) => string }

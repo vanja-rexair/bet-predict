@@ -3,20 +3,25 @@ import type { FbMatch, FbResults, FbStats, FbToday, FbRecord } from '../../../..
 import { useData, useRefresh } from '../../api.ts';
 import { count, dayTime, int, localDay, longDay, matches, money, num, odds, pct, shortDate, signed, time } from '../../format.ts';
 import { Empty, Loading, RecordStrip, Section, Segmented, Verdict } from '../../components/ui.tsx';
+import { Arbitrage } from './Arbitrage.tsx';
 import { MatchCard } from './MatchCard.tsx';
 import { useLive, withLive } from './useLive.ts';
+import { canCancel } from './played.ts';
+import { usePlayed } from './usePlayed.ts';
+import { MyTickets } from './MyTickets.tsx';
+import { Pending } from './Pending.tsx';
 import { PickName } from './PickName.tsx';
 import { combine, useTicket, type TicketItem } from './ticket.ts';
-import { fairOdds, marketName } from './markets.ts';
+import { fairOdds, marketName, parseOdds } from './markets.ts';
 import { getLang, t } from '../../i18n/index.ts';
 import { leagueEn } from '../../i18n/engineText.ts';
 
-type Tab = 'mecevi' | 'odigrani' | 'tiket' | 'ucinak';
-const TABS: [Tab, [en: string, sr: string]][] = [['mecevi', ['Matches', 'Mečevi']], ['odigrani', ['Results', 'Odigrani']], ['tiket', ['Ticket', 'Tiket']], ['ucinak', ['Stats', 'Učinak']]];
+type Tab = 'mecevi' | 'odigrani' | 'tiket' | 'odigrano' | 'arbitraza' | 'ucinak';
+const TABS: [Tab, [en: string, sr: string]][] = [['mecevi', ['Matches', 'Mečevi']], ['odigrani', ['Results', 'Odigrani']], ['tiket', ['Ticket', 'Tiket']], ['odigrano', ['My bets', 'Moji tiketi']], ['arbitraza', ['Arbitrage', 'Arbitraža']], ['ucinak', ['Stats', 'Učinak']]];
 
 /** Fudbal: podstranica je deo adrese (#/fudbal/tiket), da radi dugme nazad. */
 export function FootballPage({ sub }: { sub: string }) {
-  const tab = (TABS.find(([k]) => k === sub)?.[0] ?? 'mecevi');
+  const tab = (TABS.find(([k]) => k === sub)?.[0] ?? 'odigrani') as Tab;
   const ticket = useTicket();
   return (
     <>
@@ -27,6 +32,8 @@ export function FootballPage({ sub }: { sub: string }) {
       {tab === 'mecevi' && <Matches />}
       {tab === 'odigrani' && <Results />}
       {tab === 'tiket' && <Ticket />}
+      {tab === 'odigrano' && <MyTickets />}
+      {tab === 'arbitraza' && <Arbitrage />}
       {tab === 'ucinak' && <Performance />}
     </>
   );
@@ -50,6 +57,17 @@ function RefreshBar({ at, error, reload }: { at: string; error: boolean; reload:
   );
 }
 
+/** Uspešnost odluka zaključanih pre početka meča, bez simulacije. */
+function LiveRecord() {
+  const { data } = useData<FbStats>('fb-stats.json', 300_000);
+  if (!data) return null;
+  return (
+    <Section title={t('Live record', 'Uspešnost uživo')} hint={t('Only decisions locked before kick-off, without simulation.', 'Samo odluke zaključane pre početka meča, bez simulacije.')}>
+      {data.live.n ? <RecordStrip r={rec(data.live)} /> : <p className="muted">{t('No finished matches tracked live yet.', 'Još nema završenih mečeva praćenih uživo.')}</p>}
+    </Section>
+  );
+}
+
 function Matches() {
   const { data, error, reload } = useData<FbToday>('fb-today.json', 120_000);
   const { live, error: liveError, reload: reloadLive } = useLive(data?.matches ?? NONE);
@@ -69,6 +87,7 @@ function Matches() {
   if (!data) return <Loading error={error} />;
   return (
     <>
+      <LiveRecord />
       <p className="hint gap">{t('Predictions use previous matches (recent ones count more), shots on target, home advantage, form and opponent strength. Odds do not affect the pick; each bet shows the lowest odds at which it pays off.', 'Prognoza gleda prethodne mečeve (noviji vrede više), udarce u okvir, domaći teren, formu i snagu protivnika. Kvote ne utiču na izbor; uz svaku igru piše najmanja kvota za koju se isplati.')}</p>
       <RefreshBar at={data.generatedAt} error={error} reload={async () => { await Promise.all([reload(), reloadLive()]); }} />
       {liveError && <p className="hint gap" role="status">{t('Live scores are not available right now.', 'Rezultati uživo trenutno nisu dostupni.')}</p>}
@@ -92,7 +111,7 @@ function Results() {
   const { data, error, reload } = useData<FbResults>('fb-results.json', 300_000);
   const info = useData<FbToday>('fb-today.json', 600_000).data;
   const byId = useMemo(() => new Map((info?.markets ?? []).map((m) => [m.id, m])), [info]);
-  const [src, setSrc] = useState<'all' | 'live' | 'test'>('all');
+  const [src, setSrc] = useState<'all' | 'live' | 'test'>('live');
   const [res, setRes] = useState<'all' | 'hit' | 'miss'>('all');
   const [limit, setLimit] = useState(80);
   const base = useMemo(() => (data?.rows ?? []).filter((r) => src === 'all' || r.src === src), [data, src]);
@@ -102,8 +121,9 @@ function Results() {
   return (
     <>
       <RefreshBar at={data.generatedAt} error={error} reload={reload} />
+      <Pending list={data.pending ?? []} markets={byId} />
       <div className="filters">
-        <Segmented label={t('Source', 'Izvor')} value={src} onChange={setSrc} options={[['all', t('All', 'Sve')], ['live', t('Live', 'Uživo')], ['test', t('Simulation', 'Simulacija')]]} />
+        <Segmented label={t('Source', 'Izvor')} value={src} onChange={setSrc} options={[['live', t('Live', 'Uživo')], ['test', t('Simulation', 'Simulacija')], ['all', t('All', 'Sve')]]} />
         <Segmented label={t('Result', 'Ishod')} value={res} onChange={setRes} options={[['all', t('All', 'Svi')], ['hit', t('Hits', 'Pogođeni')], ['miss', t('Misses', 'Promašeni')]]} />
       </div>
       <RecordStrip r={{ label: '', total: base.length, hit, miss: base.length - hit, pct: base.length ? hit / base.length : 0, market: null, logLoss: 0, brier: 0 }} />
@@ -140,8 +160,16 @@ function Ticket() {
   const { data } = useData<FbToday>('fb-today.json', 120_000);
   const byId = new Map((data?.markets ?? []).map((m) => [m.id, m]));
   const [stake, setStake] = useState(500);
+  const { play } = usePlayed();
+  const [played, setPlayed] = useState(false);
+  const open = canCancel({ legs: ticket.items });
+  const submit = () => {
+    if (!stake || !canCancel({ legs: ticket.items })) return;
+    play(ticket.items.map((x) => ({ matchId: x.matchId, market: x.market, home: x.home, away: x.away, start: x.start, p: x.p, odds: x.odds! })), stake);
+    ticket.replace([]);
+    setPlayed(true);
+  };
   const c = combine(ticket.items);
-  const parse = (v: string) => { const x = Number(v.replace(',', '.')); return Number.isFinite(x) && x > 1 ? x : null; };
   return (
     <>
       <p className="hint gap">{t('Add bets from the cards (the “Add to ticket” button) and enter your bookmaker’s odds. Chances multiply, so every extra match lowers the chance that the ticket wins.', 'Dodaj igre sa kartica (dugme „Na tiket“) i upiši kvote iz svoje kladionice. Šanse parova se množe, pa svaki novi par smanjuje šansu da tiket prođe.')}</p>
@@ -152,6 +180,7 @@ function Ticket() {
           {ticket.items.length > 0 && <button type="button" className="preset" onClick={() => ticket.replace([])}>{t('Clear', 'Isprazni')}</button>}
         </div>
       )}
+      {played && !ticket.items.length && <p className="note" role="status">{t('Ticket played in the simulation.', 'Tiket je odigran u simulaciji.')} <a href="#/fudbal/odigrano">{t('My bets', 'Moji tiketi')}</a></p>}
       {!ticket.items.length ? <Empty>{t('The ticket is empty.', 'Tiket je prazan.')}</Empty> : (
         <>
           <ul className="fb-ticket">
@@ -164,7 +193,7 @@ function Ticket() {
                 </div>
                 <label className="field">{t('Odds', 'Kvota')}
                   <input inputMode="decimal" defaultValue={x.odds ? String(x.odds).replace('.', t('.', ',')) : ''} placeholder={odds(fairOdds(x.p))}
-                    onBlur={(e) => ticket.setOdds(x.matchId, parse(e.target.value))} aria-label={`${t('Odds for', 'Kvota za')} ${x.home} – ${x.away}`} />
+                    onBlur={(e) => ticket.setOdds(x.matchId, parseOdds(e.target.value))} aria-label={`${t('Odds for', 'Kvota za')} ${x.home} – ${x.away}`} />
                 </label>
                 <button type="button" className="preset" onClick={() => ticket.remove(x.matchId)} aria-label={`${t('Remove', 'Ukloni')} ${x.home} – ${x.away}`}>{t('Remove', 'Ukloni')}</button>
               </li>
@@ -189,6 +218,8 @@ function Ticket() {
                 : t('The ticket odds are above the fair odds.', 'Kvota tiketa je veća od fer kvote.')}
             </p>
           ) : <p className="hint">{t('Enter odds for all matches to calculate the payout and whether the ticket pays off.', 'Upiši kvote za sve parove da se izračuna dobitak i da li se tiket isplati.')}</p>}
+          {c.odds && (open ? <button type="button" className="btn" disabled={!stake} onClick={submit}>{t('Play in simulation', 'Odigraj u simulaciji')}</button>
+            : <p className="hint">{t('A match on the ticket has already started. Remove it to play the ticket.', 'Meč sa tiketa je već počeo. Ukloni ga da bi odigrao tiket.')}</p>)}
         </>
       )}
     </>
@@ -203,12 +234,11 @@ function Performance() {
   const roi = (r: FbRecord) => (r.bets ? r.wonOdds / r.bets - 1 : 0);
   return (
     <>
-      <Section title={t('Final decision', 'Konačna odluka')} hint={t(
+      <LiveRecord />
+      <Section title={t('Simulation: final decision', 'Simulacija: konačna odluka')} hint={t(
         `Simulation since ${shortDate(data.from)}: for each match the model knew only earlier matches. The decision is the most likely bet with fair odds of at least 1.30.`,
         `Simulacija od ${shortDate(data.from)}: za svaki meč model je znao samo ranije mečeve. Odluka je najverovatnija igra čija je fer kvota bar 1,30.`)}>
         <RecordStrip r={rec(data.test)} />
-        <h4>{t('Live (locked before kick-off)', 'Uživo (zaključano pre početka meča)')}</h4>
-        {data.live.n ? <RecordStrip r={rec(data.live)} /> : <p className="muted">{t('No finished matches tracked live yet.', 'Još nema završenih mečeva praćenih uživo.')}</p>}
       </Section>
       <Section title={t('Value bets', 'Igre sa vrednošću')} hint={t('Bets where the average bookmaker odds were at least 5% better than our estimate (1X2 and over/under 2.5 goals). This is the real test of whether the model beats the bookmakers.', 'Igre gde je prosečna kvota kladionica bila bar 5% bolja od naše šanse (1X2 i više/manje od 2,5 gola). Ovo je pravi test da li model pobeđuje kladionice.')}>
         <RecordStrip r={rec(data.value)} />

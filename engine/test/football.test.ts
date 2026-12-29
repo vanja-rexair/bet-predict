@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MARKETS, choose, marketProbs, settle, valueBet } from '../src/football/markets.ts';
 import { fitLeague, lambdas, scoreMatrix } from '../src/football/model.ts';
-import { londonToUtc, type Match } from '../src/football/source.ts';
+import { bestRows, londonToUtc, type Match } from '../src/football/source.ts';
 import { findLive, parseLive } from '../src/football/live.ts';
+import { inverseSum, needed, split } from '../src/football/arbitrage.ts';
+import { awaitsResult, gradeResults, type Gradable } from '../src/football/results.ts';
+import { KEEP, good, grade, noTotals, profit, total, trim, type PlayedTicket } from '../../web/src/features/football/played.ts';
 import { explainMarket } from '../../web/src/features/football/markets.ts';
 import { setLang } from '../../web/src/i18n/index.ts';
 
@@ -109,4 +112,78 @@ test('model prepoznaje jači tim iz ranijih mečeva', () => {
 test('londonsko vreme u UTC (zimi isto, leti sat ranije)', () => {
   assert.equal(londonToUtc('2026-12-26', '15:00'), '2026-12-26T15:00:00.000Z');
   assert.equal(londonToUtc('2026-08-22', '12:30'), '2026-08-22T11:30:00.000Z');
+});
+
+test('ocena uživo: ESPN važi dok ne stigne zvaničan rezultat', () => {
+  const start = '2026-12-26T15:00:00.000Z';
+  const s: Gradable = { id: 'x', start, home: 'Arsenal', away: 'Chelsea', pick: { id: '12', p: 0.76, odds: null, ev: null, play: false }, result: null, hit: null };
+  const game = { start, home: 'Arsenal', away: 'Chelsea', clock: '', halftime: false, hg: 1, ag: 0, h1: null, a1: null };
+  gradeResults([s], new Map(), [{ ...game, state: 'in' }]);
+  assert.equal(s.hit, null);
+  gradeResults([s], new Map(), [{ ...game, state: 'done' }]);
+  assert.deepEqual([s.hit, s.provisional], [true, true]);
+  const official = new Map([['x', { id: 'x', hg: 1, ag: 1, h1: 0, a1: 0 } as Match]]);
+  gradeResults([s], official, []);
+  assert.deepEqual([s.hit, s.provisional], [false, undefined]);
+});
+
+test('čeka rezultat: dok nema ocene, osim kad je zvaničan rezultat bez poluvremena', () => {
+  const s: Gradable = { id: 'x', start: '', home: 'A', away: 'B', pick: { id: 'I 1+', p: 0.76, odds: null, ev: null, play: false }, result: null, hit: null };
+  const result = { hg: 1, ag: 0, h1: null, a1: null };
+  assert.equal(awaitsResult(s), true);
+  assert.equal(awaitsResult({ ...s, result, provisional: true }), true);
+  assert.equal(awaitsResult({ ...s, result }), false);
+  assert.equal(awaitsResult({ ...s, result, hit: true }), false);
+});
+
+const NOW = Date.parse('2026-12-29T12:00:00.000Z');
+const leg = (matchId: string, market: string, odds: number, start = '2026-12-28T15:00:00.000Z') => ({ matchId, market, home: 'A', away: 'B', start, p: 0.76, odds });
+const played = (id: string, legs: PlayedTicket['legs'], placed = '2026-12-27T10:00:00.000Z'): PlayedTicket => ({ id, placed, stake: 100, legs });
+const row = (id: string, src: 'live' | 'test' = 'live') => ({ id, lg: 'E0', date: '', home: 'A', away: 'B', hg: 1, ag: 0, h1: 0, a1: 0, pick: '12', p: 0.76, odds: null, play: false, hit: true, src });
+
+test('simulacija: tiket prolazi samo ako prođu svi parovi, po odigranoj igri', () => {
+  const old = '2026-12-10T15:00:00.000Z';
+  const g = grade([
+    played('dobijen', [leg('a', '12', 1.4), leg('b', '1X', 1.5)]),
+    // Naša odluka je posle uplate prešla na 12: važi odigrana igra.
+    played('izgubljen', [leg('a', '12', 1.4), leg('b', 'I 1+', 1.5)]),
+    played('čeka', [leg('a', '12', 1.4), leg('c', '12', 2)]),
+    played('odložen par', [leg('a', '12', 1.4), leg('x', '12', 2, old)]),
+    played('vraćen ulog', [leg('x', '12', 2, old)]),
+  ], [row('a'), row('b'), row('c', 'test')], NOW);
+  assert.deepEqual(g.map((x) => x.outcome), ['won', 'lost', 'open', 'won', 'void']);
+  assert.deepEqual(g.map((x) => Math.round(x.payout)), [210, 0, 0, 140, 100]);
+  const s = total(g);
+  assert.deepEqual([s.n, s.won, Math.round(profit(s))], [3, 2, 50]);
+});
+
+test('simulacija: istorija pamti 50 tiketa, a zbir ostaje isti', () => {
+  const at = (i: number) => new Date(NOW - (100 - i) * 60_000).toISOString();
+  const list = Array.from({ length: KEEP + 3 }, (_, i) => played(String(i), [leg(i === 0 ? 'nema' : 'a', i % 2 ? '12' : 'X', 1.4)], at(i)));
+  const g = grade(list, [row('a')], NOW), before = total(g), beforeGood = total(good(g));
+  const r = trim(g, { all: noTotals(), good: noTotals() })!;
+  // Najstariji tiket još čeka, pa ostaje.
+  assert.deepEqual([...r.drop], ['1', '2', '3']);
+  const rest = g.filter((x) => !r.drop.has(x.id)), near = (a: object, b: object) => assert.deepEqual(Object.values(a).map((v) => Math.round(v)), Object.values(b).map((v) => Math.round(v)));
+  assert.equal(rest.length, KEEP);
+  near(total(rest, r.archive.all), before);
+  near(total(good(rest), r.archive.good), beforeGood);
+  assert.equal(trim(rest, r.archive), null);
+});
+
+test('arbitraža: podela uloga donosi zaradu u svakom ishodu', () => {
+  const list = [2.1, 2.1], s = split(list, 1000);
+  assert.ok(inverseSum(list) < 1);
+  assert.deepEqual([s.stakes, s.spent, Math.round(s.worst)], [[500, 500], 1000, 50]);
+  // Uz maržu najgori ishod je gubitak, a potrebna kvota je tačna granica.
+  assert.ok(split([1.9, 1.9], 1000).worst < 0);
+  assert.ok(Math.abs(inverseSum([1.9, needed([1.9, 1.9], 1)!]) - 1) < 1e-9);
+  assert.equal(needed([1.5, 2.5, 3], 2), null);
+});
+
+test('najbolja kvota po ishodu: ime kladionice, a bez imena kad je najbolja iz zbirne kolone', () => {
+  const [a, ...rest] = bestRows('Div,Date,Time,HomeTeam,AwayTeam,B365H,B365D,B365A,BWH,BWD,BWA,MaxH,MaxD,MaxA,BFEH\nE0,29/12/2026,19:30,Hull,Leeds,4.75,3.6,1.8,4.6,3.7,1.8,4.75,3.7,1.84,5.1\n');
+  assert.equal(rest.length, 0);
+  assert.deepEqual(a.best, [{ odds: 4.75, book: 'Bet365' }, { odds: 3.7, book: 'Bwin' }, { odds: 1.84, book: null }]);
+  assert.deepEqual([a.id, a.start], ['E0:2026-12-29:Hull:Leeds', '2026-12-29T19:30:00.000Z']);
 });

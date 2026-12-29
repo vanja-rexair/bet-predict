@@ -1,5 +1,6 @@
 import { LEAGUES } from './leagues.ts';
 import { currentSeasonEnd, fetchExtra, fetchFixtures, fetchMainSeason, type Match } from './source.ts';
+import type { FbBest } from './types.ts';
 import { getMeta, loadMatches, saveMatches, setMeta, type FbDb } from './store.ts';
 
 /** Prva sezona u bazi (2021/22): dve sezone za zagrevanje, ostalo za proveru. */
@@ -9,8 +10,9 @@ const HOUR = 3_600_000;
 /**
  * Preuzima podatke. Stare sezone samo jednom, tekuću najviše svaka 3 sata (sajt se osvežava
  * par puta dnevno), a raspored svaki put jer kvote i vremena početka mogu da se promene.
+ * Vraća najbolje kvote iz rasporeda; one se ne čuvaju u bazi.
  */
-export async function ingest(db: FbDb, log = console.log): Promise<void> {
+export async function ingest(db: FbDb, log = console.log): Promise<FbBest[]> {
   const cur = currentSeasonEnd();
   const now = Date.now();
   const fresh = now - Number(getMeta(db, 'results_at') ?? 0) < 3 * HOUR;
@@ -33,10 +35,11 @@ export async function ingest(db: FbDb, log = console.log): Promise<void> {
     }
   }
   if (!fresh) setMeta(db, 'results_at', String(now));
-  const fx = await fetchFixtures().catch((e) => { log(`raspored: ${(e as Error).message}`); return [] as Match[]; });
+  const { matches: fx, best } = await fetchFixtures().catch((e) => { log(`raspored: ${(e as Error).message}`); return { matches: [] as Match[], best: [] as FbBest[] }; });
   // Raspored ne zna sezonu dodatnih liga (neke igraju po kalendarskoj godini): uzima se poslednja poznata.
   const last = new Map<string, number>();
   for (const m of loadMatches(db)) if (m.hg !== null) last.set(m.lg, Math.max(last.get(m.lg) ?? 0, m.season));
   saveMatches(db, fx.map((m) => ({ ...m, season: last.get(m.lg) ?? m.season })));
   log(`Fudbal: ${n} rezultata, ${fx.length} zakazanih mečeva`);
+  return best;
 }

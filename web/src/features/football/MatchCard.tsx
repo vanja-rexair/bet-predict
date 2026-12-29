@@ -1,10 +1,12 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { FbMarketInfo, FbMatch, FbPick, FbTeamStats } from '../../../../engine/src/football/types.ts';
 import type { LiveGame } from '../../../../engine/src/football/live.ts';
 import { num, odds, pct, shortDate, signed, time } from '../../format.ts';
 import { Chip, Verdict } from '../../components/ui.tsx';
 import { fairOdds, groupName, marketLabel, marketName } from './markets.ts';
 import { PickName } from './PickName.tsx';
+import { QuickBet } from './QuickBet.tsx';
 import { useTicket, type TicketItem } from './ticket.ts';
 import { t } from '../../i18n/index.ts';
 import { leagueEn } from '../../i18n/engineText.ts';
@@ -73,7 +75,7 @@ function AllMarkets({ g, markets, ticket }: { g: FbMatch; markets: FbMarketInfo[
   const groups = new Map<string, FbMarketInfo[]>();
   for (const m of markets) if (g.probs[m.id] !== undefined) groups.set(m.group, [...(groups.get(m.group) ?? []), m]);
   return (
-    <div className="fb-groups">
+    <div className="fb-groups" role="region" aria-label={t('All markets', 'Sve igre')} tabIndex={0}>
       {[...groups].map(([name, list]) => (
         <div key={name}>
           <h4>{groupName(name)}</h4>
@@ -110,6 +112,7 @@ function PickBlock({ g, pick, markets, ticket }: { g: FbMatch; pick: FbPick; mar
         {pick.odds && <span>{t('average odds', 'prosečna kvota')} <strong>{odds(pick.odds)}</strong></span>}
         <Chip c={pick.p} />
       </p>
+      {!g.locked && <QuickBet g={g} />}
     </div>
   );
 }
@@ -117,6 +120,12 @@ function PickBlock({ g, pick, markets, ticket }: { g: FbMatch; pick: FbPick; mar
 export function MatchCard({ g, live, markets, ticket }: { g: FbMatch; live?: LiveGame; markets: FbMarketInfo[]; ticket: Ticket }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const card = useRef<HTMLElement>(null);
+  // Dugme je na dnu: posle zatvaranja kartica bi inače ostala iznad vidljivog dela ekrana.
+  const toggle = () => {
+    flushSync(() => setOpen(!open));
+    if (open) card.current?.scrollIntoView({ block: 'nearest' });
+  };
   const byId = new Map(markets.map((m) => [m.id, m]));
   const r = g.result;
   const playing = !r && live?.state === 'in' ? live : null;
@@ -125,7 +134,7 @@ export function MatchCard({ g, live, markets, ticket }: { g: FbMatch; live?: Liv
   // Najverovatnije igre koje još imaju smisla (poštena kvota bar 1,10), bez konačne odluke.
   const top = Object.entries(g.probs).filter(([k, p]) => k !== g.pick.id && p <= 0.91 && p >= 0.5).sort((x, y) => y[1] - x[1]).slice(0, 5);
   return (
-    <article className={`card fb-card${cls}`}>
+    <article ref={card} className={`card fb-card${cls}`}>
       <header className="card-head">
         {r && r.hit !== null ? <Verdict hit={r.hit} />
           : playing ? <span className="live"><i aria-hidden="true" />{playing.halftime ? t('Half-time', 'Poluvreme') : `${t('Live', 'Uživo')} ${playing.clock}`}</span> : <time dateTime={g.start}>{time(g.start)}</time>}
@@ -170,7 +179,6 @@ export function MatchCard({ g, live, markets, ticket }: { g: FbMatch; live?: Liv
           </ul>
         </div>
       )}
-      <button type="button" className="more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? t('Hide details', 'Sakrij detalje') : t('Stats, head-to-head and all markets', 'Statistika, međusobni i sve igre')}</button>
       {open && (
         <div className="details" id={id}>
           <StatsTable g={g} />
@@ -181,6 +189,7 @@ export function MatchCard({ g, live, markets, ticket }: { g: FbMatch; live?: Liv
           <AllMarkets g={g} markets={markets} ticket={ticket} />
         </div>
       )}
+      <button type="button" className="more" aria-expanded={open} aria-controls={id} onClick={toggle}>{open ? t('Hide details', 'Sakrij detalje') : t('Stats, head-to-head and all markets', 'Statistika, međusobni i sve igre')}</button>
     </article>
   );
 }

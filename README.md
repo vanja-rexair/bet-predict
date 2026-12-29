@@ -29,6 +29,8 @@ The app follows every match, gives win probabilities, records what changes befor
 - **One final decision per match**, locked at the start and graded as a hit or a miss.
 - **Full track record:** matches played, hits, misses, success rate and return, with live results kept apart from simulation.
 - **Mistake analysis:** every missed NBA prediction gets an explanation.
+- **Betting simulation:** virtual money, your own bookmaker's odds and a history of the last 50 football tickets.
+- **Arbitrage:** a stake calculator and the matches closest to an arbitrage by best published odds.
 - **Ticket builder:** combined probability and fair odds for football picks.
 - **English and Serbian** interface, with English as the default.
 - **Web and Android** from the same codebase.

@@ -30,14 +30,22 @@ export interface FbMatch {
   locked: boolean;
   result: { hg: number; ag: number; h1: number | null; a1: number | null; hit: boolean | null } | null;
 }
-export interface FbToday { generatedAt: string; markets: FbMarketInfo[]; matches: FbMatch[] }
+/** Najbolja ponuđena kvota po ishodu; book je null kad izvor ne navodi kladionicu. */
+export interface FbBestOdd { odds: number; book: string | null }
+/** Najbolje kvote više kladionica za isti meč: 1X2 (1, X, 2) ili OU (3+, 0-2). */
+export interface FbBest { id: string; lg: string; start: string; home: string; away: string; kind: '1X2' | 'OU'; best: FbBestOdd[] }
+export interface FbToday { generatedAt: string; markets: FbMarketInfo[]; matches: FbMatch[]; /** Najbliži arbitraži prvi; ne postoji u starijim fajlovima. */ best?: FbBest[] }
 
 /** Odigran meč u istoriji: `live` je zaključan pre početka, `test` je simulacija. */
 export interface FbResult {
   id: string; lg: string; date: string; home: string; away: string; hg: number; ag: number;
   pick: string; p: number; odds: number | null; play: boolean; hit: boolean; src: 'live' | 'test';
+  /** Golovi na poluvremenu, samo za mečeve praćene uživo: po njima se ocenjuju papirne opklade. */
+  h1?: number | null; a1?: number | null;
 }
-export interface FbResults { generatedAt: string; rows: FbResult[] }
+/** Prognoza bez konačne ocene; prikazuje se od početka meča dok ne stigne rezultat. */
+export interface FbPending { id: string; lg: string; start: string; home: string; away: string; pick: string; p: number }
+export interface FbResults { generatedAt: string; rows: FbResult[]; /** Ne postoji u starijim fajlovima. */ pending?: FbPending[] }
 
 export interface FbRecord { n: number; hit: number; bets: number; betHit: number; oddsSum: number; wonOdds: number }
 export interface FbStats {

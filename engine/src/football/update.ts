@@ -1,26 +1,31 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PUBLIC_DIR, STATE_DIR } from '../config.ts';
+import { inverseSum } from './arbitrage.ts';
 import { backtest, marketScore, pickHit, score, type BtRow } from './backtest.ts';
 import { ingest } from './ingest.ts';
+import { getJson } from '../sources/http.ts';
 import { LEAGUE, type League } from './leagues.ts';
+import { espnDay, liveUrl, parseLive, type LiveGame } from './live.ts';
 import { MARKETS, bookOdds, choose, marketProbs, settle, valueBet } from './markets.ts';
 import { PARAMS, fitLeague, lambdas, type Fit } from './model.ts';
+import { awaitsResult, gradeResults, type Gradable } from './results.ts';
 import type { Match } from './source.ts';
 import { getMeta, loadMatches, openFbDb, setMeta } from './store.ts';
-import type { FbFormGame, FbH2H, FbMatch, FbPick, FbRecord, FbResult, FbStats, FbTeamStats, FbToday } from './types.ts';
+import type { FbFormGame, FbH2H, FbMatch, FbPick, FbRecord, FbResult, FbResults, FbStats, FbTeamStats, FbToday } from './types.ts';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** Koliko dana unapred se prikazuju mečevi. */
 const AHEAD = 5;
+/** Koliko mečeva najbližih arbitraži ide na sajt. */
+const BEST_SHOWN = 30;
 /** Simulacija za statistiku počinje od sezone 2023/24. */
 const BT_FROM = '2023-08-01';
 
 /** Prognoza uživo: menja se do početka meča, posle toga je zaključana. */
-interface Stored {
-  id: string; lg: string; start: string; home: string; away: string; created: string;
-  first: FbPick; pick: FbPick; value: FbPick | null; probs: Record<string, number>; lh: number; la: number;
-  result: { hg: number; ag: number; h1: number | null; a1: number | null } | null; hit: boolean | null;
+interface Stored extends Gradable {
+  lg: string; created: string;
+  first: FbPick; value: FbPick | null; probs: Record<string, number>; lh: number; la: number;
 }
 const STATE_FILE = path.join(STATE_DIR, 'football.json');
 function loadState(): Map<string, Stored> {
@@ -108,6 +113,16 @@ function predict(f: Fit, m: Match): { lh: number; la: number; probs: Map<string,
   return { lh, la, probs, pick: choose(probs, odds), value: valueBet(probs, odds) };
 }
 
+/** ESPN rezultati za započete mečeve bez zvaničnog rezultata; greška izvora ne prekida proveru. */
+async function pendingGames(st: Map<string, Stored>, official: Map<string, Match>, now: string, log: (s: string) => void): Promise<LiveGame[]> {
+  // Privremeni rezultat bez ocene (nepoznato poluvreme) ostaje u redu dok izvor ne dopuni golove.
+  const pending = [...st.values()].filter((s) => s.start <= now && s.hit === null && (official.get(s.id)?.hg ?? null) === null);
+  const days = [...new Set(pending.map((s) => espnDay(s.start)))];
+  const got = await Promise.all(days.map((d) => getJson(liveUrl(d), { tries: 2, timeout: 30_000 }).then(parseLive)
+    .catch((e) => { log(`ESPN fudbal ${d}: ${(e as Error).message}`); return [] as LiveGame[]; })));
+  return got.flat();
+}
+
 /** Statistika iz simulacije (od sezone 2023/24) i zapisa uživo. */
 function buildStats(bt: BtRow[], st: Map<string, Stored>, now: string): FbStats {
   const test = emptyRec(), value = emptyRec();
@@ -147,7 +162,7 @@ function buildStats(bt: BtRow[], st: Map<string, Stored>, now: string): FbStats 
 
 export async function footballUpdate(log = console.log): Promise<void> {
   const db = openFbDb();
-  await ingest(db, log);
+  const offers = await ingest(db, log);
   const all = loadMatches(db);
   const nowMs = Date.now(), now = new Date(nowMs).toISOString();
   const byLg = new Map<string, Match[]>();
@@ -156,12 +171,7 @@ export async function footballUpdate(log = console.log): Promise<void> {
 
   // Rezultati za zaključane prognoze.
   const byId = new Map(all.map((m) => [m.id, m]));
-  for (const s of st.values()) {
-    const m = byId.get(s.id);
-    if (s.result || !m || m.hg === null) continue;
-    s.result = { hg: m.hg, ag: m.ag!, h1: m.h1, a1: m.a1 };
-    s.hit = settle(s.pick.id, s.result);
-  }
+  gradeResults(st.values(), byId, await pendingGames(st, byId, now, log));
   // Meč koji 10 dana posle zakazanog početka nema rezultat je odložen: prognoza se briše.
   for (const [id, s] of st) if (!s.result && Date.parse(s.start) < nowMs - 10 * DAY) st.delete(id);
 
@@ -197,7 +207,9 @@ export async function footballUpdate(log = console.log): Promise<void> {
     });
   }
   saveState(st);
-  const today: FbToday = { generatedAt: now, markets: MARKETS.map(({ id, group, label, half }) => ({ id, group, label, half })), matches: view };
+  const cost = (b: (typeof offers)[number]) => inverseSum(b.best.map((o) => o.odds));
+  const best = offers.filter((b) => b.start > now).sort((a, b) => cost(a) - cost(b)).slice(0, BEST_SHOWN);
+  const today: FbToday = { generatedAt: now, markets: MARKETS.map(({ id, group, label, half }) => ({ id, group, label, half })), matches: view, best };
   write('fb-today.json', today);
 
   // Simulacija i istorija: ponovo samo kad stignu novi rezultati.
@@ -205,7 +217,7 @@ export async function footballUpdate(log = console.log): Promise<void> {
   if (getMeta(db, 'bt_key') === key && fs.existsSync(path.join(PUBLIC_DIR, 'fb-stats.json')) && !process.env.FB_FORCE) {
     // Zapis uživo se menja i bez novih rezultata simulacije.
     const prev = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'fb-results.json'), 'utf8')) as { rows: FbResult[] };
-    write('fb-results.json', { generatedAt: now, rows: mergeResults(prev.rows.filter((r) => r.src === 'test'), st) });
+    write('fb-results.json', results(prev.rows.filter((r) => r.src === 'test'), st, now));
     const stats = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'fb-stats.json'), 'utf8')) as FbStats;
     stats.live = emptyRec();
     for (const s of st.values()) if (s.hit !== null) add(stats.live, s.hit, s.pick.odds);
@@ -227,9 +239,16 @@ export async function footballUpdate(log = console.log): Promise<void> {
     if (hit === null) continue;
     test.push({ id: r.m.id, lg: r.m.lg, date: r.m.date, home: r.m.home, away: r.m.away, hg: r.m.hg!, ag: r.m.ag!, pick: r.pick.id, p: r3(r.pick.p), odds: r.pick.odds, play: r.pick.play, hit, src: 'test' });
   }
-  write('fb-results.json', { generatedAt: now, rows: mergeResults(test, st) });
+  write('fb-results.json', results(test, st, now));
   setMeta(db, 'bt_key', key);
   log(`Fudbal: ${view.length} mečeva u prikazu, simulacija ${bt.length} mečeva`);
+}
+
+/** Uz istoriju idu i neocenjene prognoze, i buduće: meč koji počne između dve provere mora odmah da se vidi. */
+function results(test: FbResult[], st: Map<string, Stored>, now: string): FbResults {
+  const pending = [...st.values()].filter(awaitsResult).sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
+    .map((s) => ({ id: s.id, lg: s.lg, start: s.start, home: s.home, away: s.away, pick: s.pick.id, p: s.pick.p }));
+  return { generatedAt: now, rows: mergeResults(test, st), pending };
 }
 
 /** Zapis uživo ima prednost nad simulacijom za isti meč; najnoviji prvi. */
@@ -237,7 +256,7 @@ function mergeResults(test: FbResult[], st: Map<string, Stored>): FbResult[] {
   const out = new Map(test.map((r) => [r.id, r]));
   for (const s of st.values()) {
     if (!s.result || s.hit === null) continue;
-    out.set(s.id, { id: s.id, lg: s.lg, date: s.start.slice(0, 10), home: s.home, away: s.away, hg: s.result.hg, ag: s.result.ag,
+    out.set(s.id, { id: s.id, lg: s.lg, date: s.start.slice(0, 10), home: s.home, away: s.away, hg: s.result.hg, ag: s.result.ag, h1: s.result.h1, a1: s.result.a1,
       pick: s.pick.id, p: s.pick.p, odds: s.pick.odds, play: s.pick.play, hit: s.hit, src: 'live' });
   }
   return [...out.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? -1 : 1));
