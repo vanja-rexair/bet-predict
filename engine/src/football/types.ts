@@ -30,11 +30,7 @@ export interface FbMatch {
   locked: boolean;
   result: { hg: number; ag: number; h1: number | null; a1: number | null; hit: boolean | null } | null;
 }
-/** Najbolja ponuđena kvota po ishodu; book je null kad izvor ne navodi kladionicu. */
-export interface FbBestOdd { odds: number; book: string | null }
-/** Najbolje kvote više kladionica za isti meč: 1X2 (1, X, 2) ili OU (3+, 0-2). */
-export interface FbBest { id: string; lg: string; start: string; home: string; away: string; kind: '1X2' | 'OU'; best: FbBestOdd[] }
-export interface FbToday { generatedAt: string; markets: FbMarketInfo[]; matches: FbMatch[]; /** Najbliži arbitraži prvi; ne postoji u starijim fajlovima. */ best?: FbBest[] }
+export interface FbToday { generatedAt: string; markets: FbMarketInfo[]; matches: FbMatch[]; }
 
 /** Odigran meč u istoriji: `live` je zaključan pre početka, `test` je simulacija. */
 export interface FbResult {

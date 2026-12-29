@@ -1,15 +1,16 @@
 import { useRef, useState } from 'react';
-import type { FbBest, FbToday } from '../../../../engine/src/football/types.ts';
 import { inverseSum, needed, split } from '../../../../engine/src/football/arbitrage.ts';
-import { useData } from '../../api.ts';
-import { dayTime, money, odds, signed } from '../../format.ts';
-import { Empty, Loading, Section, Segmented } from '../../components/ui.tsx';
+import { count, dayTime, matches, money, odds, signed, time } from '../../format.ts';
+import { Empty, Section, Segmented } from '../../components/ui.tsx';
 import { getLang, t } from '../../i18n/index.ts';
 import { parseOdds } from './markets.ts';
+import { BOOKS, type Offer } from './serbian.ts';
+import { useSerbian } from './useSerbian.ts';
 
-type Kind = FbBest['kind'];
-const outcomes = (k: Kind): string[] => (k === '1X2' ? ['1', 'X', '2'] : [t('First bet (e.g. 3+)', 'Prva igra (npr. 3+)'), t('Opposite bet (e.g. 0-2)', 'Suprotna igra (npr. 0-2)')]);
-const kindName = (k: Kind) => (k === '1X2' ? '1X2' : t('Goals 3+ / 0-2', 'Golovi 3+ / 0-2'));
+const SHOWN = 40;
+/** Veća zarada je skoro uvek greška u kvoti, a takvu opkladu kladionica može da poništi. */
+const SUSPICIOUS = 5;
+const blank = (n: '2' | '3'): string[] => (n === '3' ? ['1', 'X', '2'] : [t('First bet (e.g. 3+)', 'Prva igra (npr. 3+)'), t('Opposite bet (e.g. 0-2)', 'Suprotna igra (npr. 0-2)')]);
 /** Zarada u procentima od ukupnog uloga; negativna kad nije arbitraža. */
 const margin = (list: number[]) => (1 / inverseSum(list) - 1) * 100;
 
@@ -32,34 +33,64 @@ function Result({ list, names, total }: { list: number[]; names: string[]; total
   );
 }
 
+function Offers({ pick }: { pick: (o: Offer) => void }) {
+  const { data, busy, reload } = useSerbian();
+  const now = Date.now();
+  const offers = (data?.offers ?? []).filter((o) => o.start > now), sure = offers.filter((o) => o.margin > 0).length;
+  return (
+    <Section title={t('Serbian bookmakers', 'Srpske kladionice')} hint={t(`Live odds from ${BOOKS.map((b) => b.name).join(', ')}. For each match: the bet that comes closest to an arbitrage, with the best odds for every outcome.`, `Trenutne kvote: ${BOOKS.map((b) => b.name).join(', ')}. Za svaki meč: igra najbliža arbitraži, sa najboljom kvotom za svaki ishod.`)}>
+      <div className="bar-row">
+        <span className="muted" role="status">{!data ? t('Loading odds…', 'Učitavam kvote…') : `${t('Odds from', 'Kvote od')} ${time(data.at)}, ${matches(offers.length)}, ${count(sure, ['arbitrage', 'arbitrages'], ['arbitraža', 'arbitraže', 'arbitraža'])}`}</span>
+        <button type="button" className="btn" disabled={busy} onClick={() => void reload()}>{busy ? t('Checking…', 'Proveravam…') : t('Check now', 'Proveri sada')}</button>
+      </div>
+      {data && data.failed.length > 0 && <p className="note fb-bad">{t('No odds from', 'Nema kvota od')}: {data.failed.join(', ')}.</p>}
+      {data && (!offers.length ? <Empty>{t('No matches offered by at least two bookmakers right now.', 'Trenutno nema mečeva koje nude bar dve kladionice.')}</Empty> : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>{t('Match', 'Meč')}</th><th className="r">{t('Profit', 'Zarada')}</th><th>{t('Best odds', 'Najbolje kvote')}</th><th>{t('Start', 'Početak')}</th><th>{t('Calculator', 'Kalkulator')}</th></tr></thead>
+            <tbody>
+              {offers.slice(0, SHOWN).map((o) => (
+                <tr key={o.br} className={o.margin > 0 ? 'fb-arb-yes' : undefined}>
+                  <td>{o.home} – {o.away}<br /><span className="muted small">{o.league}</span></td>
+                  <td className="r"><strong>{signed(o.margin, 2)}%</strong>{o.margin > SUSPICIOUS && <><br /><span className="small">{t('possible odds error', 'moguća greška u kvoti')}</span></>}</td>
+                  <td>{o.best.map((b) => <span key={b.label} className="fb-arb-best">{b.label}: <strong>{odds(b.odds)}</strong> <span className="muted">{b.book}</span></span>)}</td>
+                  <td>{dayTime(new Date(o.start).toISOString())}</td>
+                  <td><button type="button" className="preset" onClick={() => pick(o)} aria-label={`${t('Calculate', 'Izračunaj')} ${o.home} – ${o.away}`}>{t('Calculate', 'Izračunaj')}</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </Section>
+  );
+}
+
 /** Arbitraža: kvote raznih kladionica na sve ishode istog meča, sa raspodelom uloga. */
 export function Arbitrage() {
-  const { data, error } = useData<FbToday>('fb-today.json', 120_000);
-  const [kind, setKind] = useState<Kind>('1X2');
+  const [names, setNames] = useState(() => blank('3'));
   const [vals, setVals] = useState<string[]>(['', '', '']);
   const [total, setTotal] = useState(10_000);
   const [match, setMatch] = useState('');
   const calc = useRef<HTMLDivElement>(null);
-  const names = outcomes(kind);
-  const list = names.map((_, i) => parseOdds(vals[i] ?? ''));
-  const pick = (b: FbBest) => {
-    setKind(b.kind);
-    setVals(b.best.map((o) => String(o.odds).replace('.', getLang() === 'sr' ? ',' : '.')));
-    setMatch(`${b.home} – ${b.away}`);
+  const list = vals.map(parseOdds);
+  const reset = (n: '2' | '3') => { setNames(blank(n)); setVals(blank(n).map(() => '')); setMatch(''); };
+  const pick = (o: Offer) => {
+    setNames(o.best.map((b) => `${b.label} (${b.book})`));
+    setVals(o.best.map((b) => String(b.odds).replace('.', getLang() === 'sr' ? ',' : '.')));
+    setMatch(`${o.home} – ${o.away}`);
     calc.current?.scrollIntoView({ block: 'center' });
   };
-  const now = new Date().toISOString();
-  const offers = (data?.best ?? []).filter((b) => b.start > now);
   return (
     <>
-      <Section title={t('Arbitrage calculator', 'Kalkulator za arbitražu')} hint={t('Enter the best odds for every outcome, each from a different bookmaker. If the odds are high enough, splitting the stake makes a profit whatever the result.', 'Upiši najbolju kvotu za svaki ishod, svaku iz druge kladionice. Ako su kvote dovoljno visoke, podelom uloga zarađuješ kako god da se meč završi.')}>
+      <Section title={t('Arbitrage calculator', 'Kalkulator za arbitražu')} hint={t('Enter the best odds for every outcome, each from a different bookmaker, or pick a match from the list below. If the odds are high enough, splitting the stake makes a profit whatever the result.', 'Upiši najbolju kvotu za svaki ishod, svaku iz druge kladionice, ili izaberi meč sa spiska ispod. Ako su kvote dovoljno visoke, podelom uloga zarađuješ kako god da se meč završi.')}>
         <div ref={calc} className="fb-arb">
-          <Segmented label={t('Bet type', 'Vrsta igre')} value={kind} onChange={(k) => { setKind(k); setVals(['', '', '']); setMatch(''); }} options={[['1X2', t('Three outcomes (1X2)', 'Tri ishoda (1X2)')], ['OU', t('Two outcomes', 'Dva ishoda')]]} />
+          <Segmented label={t('Bet type', 'Vrsta igre')} value={names.length === 3 ? '3' : '2'} onChange={reset} options={[['3', t('Three outcomes (1X2)', 'Tri ishoda (1X2)')], ['2', t('Two outcomes', 'Dva ishoda')]]} />
           {match && <p><strong>{match}</strong></p>}
           <div className="fb-arb-odds">
             {names.map((n, i) => (
               <label key={n} className="field">{n}
-                <input inputMode="decimal" autoComplete="off" value={vals[i] ?? ''} placeholder={t('odds', 'kvota')} onChange={(e) => setVals(names.map((_, k) => (k === i ? e.target.value : vals[k] ?? '')))} />
+                <input inputMode="decimal" autoComplete="off" value={vals[i]} placeholder={t('odds', 'kvota')} onChange={(e) => setVals(vals.map((v, k) => (k === i ? e.target.value : v)))} />
               </label>
             ))}
             <label className="field">{t('Total stake (RSD)', 'Ukupan ulog (din)')}
@@ -71,29 +102,7 @@ export function Arbitrage() {
           : <p className="hint">{t('Enter odds for all outcomes and the total stake.', 'Upiši kvote za sve ishode i ukupan ulog.')}</p>}
         <p className="hint">{t('Before paying: check that all odds still stand, that both bookmakers settle the bet by the same rules, and count tax and fees, which are not included. Bookmakers often limit accounts that do this.', 'Pre uplate: proveri da sve kvote još važe, da kladionice igru računaju po istim pravilima, i dodaj porez i provizije, jer nisu uračunati. Kladionice često ograniče naloge koji ovo rade.')}</p>
       </Section>
-      <Section title={t('Closest matches', 'Najbliži mečevi')} hint={t('Best odds from mostly British bookmakers, as published with the fixtures. They can be hours or days old and your bookmakers may offer different ones, so use this only as a place to start looking.', 'Najbolje kvote uglavnom britanskih kladionica, objavljene uz raspored. Mogu biti stare satima ili danima, a tvoje kladionice mogu imati druge, pa ti ovo služi samo da znaš gde da tražiš.')}>
-        {!data ? <Loading error={error} /> : !offers.length ? <Empty>{t('No odds for upcoming matches right now.', 'Trenutno nema kvota za naredne mečeve.')}</Empty> : (
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>{t('Match', 'Meč')}</th><th className="r">{t('Profit', 'Zarada')}</th><th>{t('Best odds', 'Najbolje kvote')}</th><th>{t('Start', 'Početak')}</th><th>{t('Calculator', 'Kalkulator')}</th></tr></thead>
-              <tbody>
-                {offers.map((b) => {
-                  const m = margin(b.best.map((o) => o.odds));
-                  return (
-                    <tr key={b.id + b.kind} className={m > 0 ? 'fb-arb-yes' : undefined}>
-                      <td>{b.home} – {b.away}<br /><span className="muted small">{kindName(b.kind)}</span></td>
-                      <td className="r"><strong>{signed(m, 2)}%</strong></td>
-                      <td>{b.best.map((o, i) => <span key={i} className="fb-arb-best">{(b.kind === '1X2' ? ['1', 'X', '2'] : ['3+', '0-2'])[i]}: <strong>{odds(o.odds)}</strong> <span className="muted">{o.book ?? t('other', 'druga')}</span></span>)}</td>
-                      <td>{dayTime(b.start)}</td>
-                      <td><button type="button" className="preset" onClick={() => pick(b)} aria-label={`${t('Calculate', 'Izračunaj')} ${b.home} – ${b.away}, ${kindName(b.kind)}`}>{t('Calculate', 'Izračunaj')}</button></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Section>
+      <Offers pick={pick} />
     </>
   );
 }

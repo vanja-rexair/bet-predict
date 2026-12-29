@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PUBLIC_DIR, STATE_DIR } from '../config.ts';
-import { inverseSum } from './arbitrage.ts';
 import { backtest, marketScore, pickHit, score, type BtRow } from './backtest.ts';
 import { ingest } from './ingest.ts';
 import { getJson } from '../sources/http.ts';
@@ -17,8 +16,6 @@ import type { FbFormGame, FbH2H, FbMatch, FbPick, FbRecord, FbResult, FbResults,
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** Koliko dana unapred se prikazuju mečevi. */
 const AHEAD = 5;
-/** Koliko mečeva najbližih arbitraži ide na sajt. */
-const BEST_SHOWN = 30;
 /** Simulacija za statistiku počinje od sezone 2023/24. */
 const BT_FROM = '2023-08-01';
 
@@ -162,7 +159,7 @@ function buildStats(bt: BtRow[], st: Map<string, Stored>, now: string): FbStats 
 
 export async function footballUpdate(log = console.log): Promise<void> {
   const db = openFbDb();
-  const offers = await ingest(db, log);
+  await ingest(db, log);
   const all = loadMatches(db);
   const nowMs = Date.now(), now = new Date(nowMs).toISOString();
   const byLg = new Map<string, Match[]>();
@@ -207,9 +204,7 @@ export async function footballUpdate(log = console.log): Promise<void> {
     });
   }
   saveState(st);
-  const cost = (b: (typeof offers)[number]) => inverseSum(b.best.map((o) => o.odds));
-  const best = offers.filter((b) => b.start > now).sort((a, b) => cost(a) - cost(b)).slice(0, BEST_SHOWN);
-  const today: FbToday = { generatedAt: now, markets: MARKETS.map(({ id, group, label, half }) => ({ id, group, label, half })), matches: view, best };
+  const today: FbToday = { generatedAt: now, markets: MARKETS.map(({ id, group, label, half }) => ({ id, group, label, half })), matches: view };
   write('fb-today.json', today);
 
   // Simulacija i istorija: ponovo samo kad stignu novi rezultati.

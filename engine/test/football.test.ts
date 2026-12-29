@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MARKETS, choose, marketProbs, settle, valueBet } from '../src/football/markets.ts';
 import { fitLeague, lambdas, scoreMatrix } from '../src/football/model.ts';
-import { bestRows, londonToUtc, type Match } from '../src/football/source.ts';
+import { londonToUtc, type Match } from '../src/football/source.ts';
 import { findLive, parseLive } from '../src/football/live.ts';
 import { inverseSum, needed, split } from '../src/football/arbitrage.ts';
 import { awaitsResult, gradeResults, type Gradable } from '../src/football/results.ts';
 import { KEEP, good, grade, noTotals, profit, total, trim, type PlayedTicket } from '../../web/src/features/football/played.ts';
+import { findOffers, parseBook } from '../../web/src/features/football/serbian.ts';
 import { explainMarket } from '../../web/src/features/football/markets.ts';
 import { setLang } from '../../web/src/i18n/index.ts';
 
@@ -181,9 +182,16 @@ test('arbitraža: podela uloga donosi zaradu u svakom ishodu', () => {
   assert.equal(needed([1.5, 2.5, 3], 2), null);
 });
 
-test('najbolja kvota po ishodu: ime kladionice, a bez imena kad je najbolja iz zbirne kolone', () => {
-  const [a, ...rest] = bestRows('Div,Date,Time,HomeTeam,AwayTeam,B365H,B365D,B365A,BWH,BWD,BWA,MaxH,MaxD,MaxA,BFEH\nE0,29/12/2026,19:30,Hull,Leeds,4.75,3.6,1.8,4.6,3.7,1.8,4.75,3.7,1.84,5.1\n');
-  assert.equal(rest.length, 0);
-  assert.deepEqual(a.best, [{ odds: 4.75, book: 'Bet365' }, { odds: 3.7, book: 'Bwin' }, { odds: 1.84, book: null }]);
-  assert.deepEqual([a.id, a.start], ['E0:2026-12-29:Hull:Leeds', '2026-12-29T19:30:00.000Z']);
+test('srpske kladionice: najbolja kvota po ishodu, bez zaključanih kvota i neuparenih mečeva', () => {
+  const start = 2_000, base = { brMatchId: 7, kickOffTime: start, home: 'Hull', away: 'Leeds', leagueName: 'Engleska 1' };
+  const a = parseBook({ esMatches: [{ ...base, odds: { 1: 2.5, 2: 3.3, 3: 2.9, 22: 2.1, 24: 1.7 } }, { ...base, brMatchId: null, odds: { 1: 9 } }, { ...base, brMatchId: 8, odds: { 1: 9, 2: 9, 3: 9 } }] });
+  const b = parseBook({ esMatches: [{ ...base, betMap: { 1: { NULL: { ov: 9, s: 'L' } }, 3: { NULL: { ov: 2.8, s: 'U' } }, 22: { NULL: { ov: 1.7, s: 'U' } }, 24: { NULL: { ov: 2.1, s: 'U' } } } }] });
+  const books = [{ name: 'A', matches: a }, { name: 'B', matches: b }], got = findOffers(books, 1_000);
+  assert.equal(got.length, 1);
+  assert.deepEqual(got[0].best, [{ label: '0-2', odds: 2.1, book: 'A' }, { label: '3+', odds: 2.1, book: 'B' }]);
+  assert.ok(Math.abs(got[0].margin - 5) < 1e-9);
+  assert.equal(findOffers(books, start).length, 0);
+  // Isti broj meča, a drugo vreme početka: ne upoređuje se.
+  assert.equal(findOffers([books[0], { name: 'B', matches: b.map((m) => ({ ...m, start: start + 2 * 3_600_000 })) }], 1_000).length, 0);
+  assert.throws(() => parseBook({ error: 1 }));
 });

@@ -1,7 +1,6 @@
 import { parseCsv } from '../sources/csv.ts';
 import { request } from '../sources/http.ts';
 import { LEAGUES, leagueByCountry, type League } from './leagues.ts';
-import type { FbBest, FbBestOdd } from './types.ts';
 
 const BASE = 'https://football-data.co.uk';
 
@@ -97,32 +96,6 @@ function extraRows(text: string, fixed?: League): Match[] {
   return out;
 }
 
-/** Kladionice u rasporedu. Betfair berza (BFE) se izostavlja, jer se na dobitak plaća provizija. */
-const BOOKS: [code: string, name: string][] = [['B365', 'Bet365'], ['BFD', 'Betfred'], ['BV', 'BetVictor'], ['BW', 'Bwin'], ['PP', 'Paddy Power'], ['SKB', 'Sky Bet'], ['PS', 'Pinnacle']];
-const KINDS = [['1X2', ['H', 'D', 'A']], ['OU', ['>2.5', '<2.5']]] as const;
-const BEST_COLS = ['Div', 'Country', 'Date', 'Time', 'HomeTeam', 'Home', 'AwayTeam', 'Away',
-  ...KINDS.flatMap(([, outs]) => outs.flatMap((o) => ['Max' + o, ...BOOKS.map(([c]) => c + o)]))];
-
-/** Najbolja kvota za svaki ishod iz fajla sa rasporedom; meč bez kvote za neki ishod se izostavlja. */
-export function bestRows(csv: string): FbBest[] {
-  const out: FbBest[] = [];
-  for (const row of parseCsv(csv.replace(/^\uFEFF/, ''), BEST_COLS)) {
-    const r = Object.fromEntries(BEST_COLS.map((c, i) => [c, row[i] ?? '']));
-    const lg = r.Div || leagueByCountry.get(r.Country)?.code, date = isoDate(r.Date), home = r.HomeTeam || r.Home, away = r.AwayTeam || r.Away;
-    if (!lg || !date || !home || !away) continue;
-    for (const [kind, outs] of KINDS) {
-      const best = outs.map((o): FbBestOdd | null => {
-        let top: FbBestOdd | null = null;
-        for (const [code, book] of BOOKS) { const v = odd(r[code + o]); if (v && v > (top?.odds ?? 0)) top = { odds: v, book }; }
-        const max = odd(r['Max' + o]);
-        return max && max > (top?.odds ?? 0) ? { odds: max, book: null } : top;
-      });
-      if (best.every((b) => b !== null)) out.push({ id: matchId(lg, date, home, away), lg, start: londonToUtc(date, r.Time), home, away, kind, best });
-    }
-  }
-  return out;
-}
-
 async function text(url: string): Promise<string | null> {
   const r = await request(url, { rps: 2, tries: 3, timeout: 120_000 });
   return r ? r.text() : null;
@@ -139,11 +112,8 @@ export async function fetchExtra(l: League, fromYear: number): Promise<Match[]> 
   return t ? extraRows(t, l).filter((m) => m.date >= `${fromYear}-01-01`) : [];
 }
 /** Zakazani mečevi za naredne dane, iz oba fajla sa rasporedom. */
-export async function fetchFixtures(): Promise<{ matches: Match[]; best: FbBest[] }> {
+export async function fetchFixtures(): Promise<Match[]> {
   const known = new Set(LEAGUES.map((l) => l.code));
   const [a, b] = await Promise.all([text(`${BASE}/fixtures.csv`), text(`${BASE}/new_league_fixtures.csv`)]);
-  return {
-    matches: [...(a ? mainRows(a, null) : []), ...(b ? extraRows(b) : [])].filter((m) => known.has(m.lg) && m.hg === null),
-    best: [a, b].flatMap((x) => (x ? bestRows(x) : [])).filter((x) => known.has(x.lg)),
-  };
+  return [...(a ? mainRows(a, null) : []), ...(b ? extraRows(b) : [])].filter((m) => known.has(m.lg) && m.hg === null);
 }
